@@ -1,16 +1,6 @@
-using MelonLoader;
-
-[assembly: MelonGame("Hinterland", "TheLongDark")]
-[assembly: MelonInfo(
-    typeof(SignalFire.Client.SignalFire),
-    SignalFire.Client.BuildInfo.Name,
-    SignalFire.Client.BuildInfo.Version,
-    SignalFire.Client.BuildInfo.Author
-)]
-
 namespace SignalFire.Client;
 
-public sealed class SignalFire : MelonMod
+public sealed class SignalFire : MelonLoader.MelonMod
 {
     public static SignalFire Instance { get; private set; } = null!;
 

@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="src/ModSettings/ModSettings.csproj" />
   <Project Path="src/SignalFire.Protocol/SignalFire.Protocol.csproj" />
   <Project Path="src/SignalFire.Server/SignalFire.Server.csproj" />
   <Project Path="src/SignalFire.Client/SignalFire.Client.csproj" />

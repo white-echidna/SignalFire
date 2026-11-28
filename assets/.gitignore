@@ -1,0 +1,42 @@
+# ==============================================================================
+# Unity
+# ==============================================================================
+
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+/ExportedObj/
+/sysinfo.txt
+/.gradle/
+
+# Unity auto-generated project files
+/*.csproj
+/*.unityproj
+/*.sln
+/*.pidb
+/*.booproj
+/*.svd
+/*.opendb
+/*.VC.db
+/*.pidb.meta
+/*.pdb.meta
+/*.mdb.meta
+
+# Unity plugins & builds
+/[Aa]ssets/Plugins/Editor/JetBrains*
+/*.apk
+/*.aab
+/*.unitypackage
+/*.app
+/crashlytics-build.properties
+
+# Unity Addressables
+/[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*.bin*
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*

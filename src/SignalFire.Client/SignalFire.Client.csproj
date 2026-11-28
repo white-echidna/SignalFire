@@ -8,5 +8,6 @@
   <ItemGroup>
     <ProjectReference Include="..\SignalFire.Protocol\SignalFire.Protocol.csproj" />
     <ProjectReference Include="..\SignalFire.Server\SignalFire.Server.csproj" />
+    <ProjectReference Include="..\ModSettings\ModSettings.csproj" />
   </ItemGroup>
 </Project>
