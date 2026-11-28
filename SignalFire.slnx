@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/SignalFire.Protocol/SignalFire.Protocol.csproj" />
+  <Project Path="src/SignalFire.Server/SignalFire.Server.csproj" />
+  <Project Path="src/SignalFire.Client/SignalFire.Client.csproj" />
+</Solution>

@@ -1,0 +1,82 @@
+# ==============================================================================
+# Common
+# ==============================================================================
+
+* text=auto eol=lf
+
+*.json text
+*.xml text
+*.md text
+
+*.editorconfig text
+*.gitignore text
+*.gitattributes text
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# ==============================================================================
+# .NET
+# ==============================================================================
+
+*.cs text diff=csharp
+*.csproj text
+*.slnx text
+*.props text
+*.targets text
+
+# ==============================================================================
+# Unity
+# ==============================================================================
+
+*.shader text
+*.shadergraph text
+*.hlsl text
+*.cginc text
+
+*.unity -text
+*.prefab -text
+*.asset -text
+*.mat -text
+*.anim -text
+*.controller -text
+*.mask -text
+*.mixer -text
+*.meta -text
+
+# ==============================================================================
+# Binary files
+# ==============================================================================
+
+# Unity AssetBundles & ModComponent
+*.bundle binary
+*.modcomponent binary
+
+# 3D models
+*.fbx binary
+*.blend binary
+*.blend1 binary
+
+# Images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.psd binary
+
+# Audio
+*.ogg binary
+*.wav binary
+*.sfl binary
+
+# Fonts & Docs
+*.ttf binary
+*.TTF binary
+*.otf binary
+*.pdf binary
+
+# Compiled & Archives
+*.dll binary
+*.exe binary
+*.pdb binary
+*.zip binary
+*.nupkg binary
