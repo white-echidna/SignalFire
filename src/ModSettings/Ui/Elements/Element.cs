@@ -1,28 +1,45 @@
 using UnityEngine;
 
-namespace ModSettings.Ui;
+namespace ModSettings.Ui.Elements;
 
-#pragma warning disable IDE0031
-
-internal abstract class Element(GameObject parent, string name, int layer)
+internal abstract class Element(
+    GameObject parent,
+    string name,
+    int layer
+) : IDisposable
 {
+    private bool _disposed;
+
     public GameObject Root { get; } = CreateChild(parent, name, layer);
     protected int Layer { get; } = layer;
 
     public void SetActive(bool active)
     {
-        if (Root != null)
+        if (Root != null && Root.activeSelf != active)
         {
             Root.SetActive(active);
         }
     }
 
-    public virtual void Destroy()
+    public void Dispose()
     {
-        if (Root != null)
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_disposed)
         {
-            UnityEngine.Object.Destroy(Root);
+            return;
         }
+
+        if (disposing && Root != null)
+        {
+            Il2Cpp.NGUITools.Destroy(Root);
+        }
+
+        _disposed = true;
     }
 
     protected static GameObject CreateChild(GameObject parent, string name, int layer)
@@ -33,26 +50,21 @@ internal abstract class Element(GameObject parent, string name, int layer)
         return child;
     }
 
-    protected static void SetLayerRecursive(GameObject root, int layer)
+    protected static void SetLayerRecursive(GameObject? root, int layer)
     {
         if (root != null)
         {
-            SetLayerRecursive(root.transform, layer);
+            Il2Cpp.NGUITools.SetLayer(root, layer);
         }
     }
 
-    private static void SetLayerRecursive(Transform current, int layer)
+    protected static void AnchorFill(
+        Il2Cpp.UIWidget widget,
+        GameObject target,
+        Vector2Int bleed = default
+    )
     {
-        current.gameObject.layer = layer;
-        for (int i = 0; i < current.childCount; i++)
-        {
-            SetLayerRecursive(current.GetChild(i), layer);
-        }
-    }
-
-    protected static void AnchorFill(Il2Cpp.UIWidget widget, GameObject target)
-    {
-        widget.SetAnchor(target, -4, -4, 4, 4);
+        widget.SetAnchor(target, -bleed.x, -bleed.y, bleed.x, bleed.y);
         widget.updateAnchors = Il2Cpp.UIRect.AnchorUpdate.OnEnable;
         widget.ResetAndUpdateAnchors();
     }

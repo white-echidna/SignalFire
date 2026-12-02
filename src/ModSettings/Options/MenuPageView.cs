@@ -1,41 +1,14 @@
-using System;
-using System.Collections.Generic;
-
-using UnityEngine;
-
 using ModSettings.Specs;
 using ModSettings.Ui;
+using ModSettings.Ui.Elements;
 
 namespace ModSettings.Options;
 
-internal abstract class PageView(PageNode spec, GameObject tabObject)
-{
-    public PageNode Spec { get; } = spec;
-    public GameObject TabObject { get; } = tabObject;
-
-    public virtual void OnShow() { }
-    public virtual void OnHide() { }
-    public virtual void OnUpdate() { }
-    public virtual bool OnConfirm() => false;
-
-    public void Destroy(Il2Cpp.Panel_OptionsMenu options)
-    {
-        OnHide();
-        if (TabObject != null)
-        {
-            TabObject.SetActive(false);
-            if (options != null && options.m_Tabs != null)
-            {
-                options.m_Tabs.Remove(TabObject);
-            }
-            UnityEngine.Object.Destroy(TabObject);
-        }
-    }
-}
-
 internal sealed class MenuPageView : PageView
 {
-    private readonly BasicMenu _menu;
+    private readonly Background? _background;
+    private readonly Breadcrumbs? _breadcrumbs;
+    private readonly BasicMenu? _menu;
 
     public MenuPageView(
         MenuPageSpec spec,
@@ -43,19 +16,25 @@ internal sealed class MenuPageView : PageView
         Theme theme,
         IReadOnlyList<string> breadcrumbPath,
         Action<PageNode> onNavigate
-    ) : base(spec, CreateTabObject(spec.Id, options, theme))
+    ) : base(spec, CreateTabObject(spec.Id, options, theme.UILayer))
     {
-        _ = new Background(
+        if (TabObject == null)
+        {
+            return;
+        }
+
+        _background = new Background(
             TabObject,
             options.gameObject,
             theme.Background,
             theme.UILayer
         );
 
-        _ = new Breadcrumbs(
+        _breadcrumbs = new Breadcrumbs(
             TabObject,
             GetOptionsHeaderLabel(options),
-            theme.Breadcrumbs, theme.UILayer,
+            theme.Breadcrumbs,
+            theme.UILayer,
             breadcrumbPath
         );
 
@@ -69,41 +48,52 @@ internal sealed class MenuPageView : PageView
         for (int i = 0; i < spec.Items.Count; i++)
         {
             MenuItemSpec item = spec.Items[i];
-            _menu.AddItem(item.Id, item.Title, item.Description, item.SecondaryText, () =>
-            {
-                Il2Cpp.GameAudioManager.PlayGUIButtonClick();
-                item.OnClick?.Invoke();
-                if (item.TargetPage != null)
+            MenuItemSpec currentItem = item;
+
+            _menu?.AddItem(
+                currentItem.Id,
+                currentItem.Title,
+                currentItem.Description,
+                currentItem.SecondaryText,
+                () =>
                 {
-                    onNavigate(item.TargetPage);
+                    Il2Cpp.GameAudioManager.PlayGUIButtonClick();
+                    currentItem.OnClick?.Invoke();
+
+                    if (currentItem.TargetPage != null)
+                    {
+                        onNavigate(currentItem.TargetPage);
+                    }
                 }
-            });
+            );
         }
 
-        _menu.Refresh();
+        _menu?.Refresh();
     }
 
-    public override void OnShow() => _menu.Show();
-    public override void OnUpdate() => _menu.Update();
-
-    private static Il2Cpp.UILabel? GetOptionsHeaderLabel(Il2Cpp.Panel_OptionsMenu options)
+    public override void OnShow()
     {
-        if (options.m_MainMenuItem_OptionsHeader == null)
+        _background?.Refresh();
+        _breadcrumbs?.RefreshAnchors();
+        _menu?.Show();
+    }
+
+    public override void OnHide() => _menu?.Hide();
+
+    public override void OnUpdate()
+    {
+        _menu?.Update();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
         {
-            return null;
+            _menu?.Dispose();
+            _breadcrumbs?.Dispose();
+            _background?.Dispose();
         }
 
-        return options.m_MainMenuItem_OptionsHeader.GetComponent<Il2Cpp.UILabel>();
-    }
-
-    private static GameObject CreateTabObject(string id, Il2Cpp.Panel_OptionsMenu options, Theme theme)
-    {
-        GameObject pagesParent = options.m_MainTab.transform.parent.gameObject;
-        GameObject tab = Il2Cpp.NGUITools.AddChild(pagesParent);
-        tab.name = $"ModOptionsTab_{id}";
-        tab.layer = theme.UILayer;
-        tab.SetActive(false);
-        options.m_Tabs.Add(tab);
-        return tab;
+        base.Dispose(disposing);
     }
 }

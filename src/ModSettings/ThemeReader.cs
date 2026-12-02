@@ -1,11 +1,10 @@
-using System.Collections.Generic;
-
-using Il2CppInterop.Runtime;
-
 using MelonLoader;
 using UnityEngine;
 
 using ModSettings.Ui;
+using ModSettings.Ui.Styles;
+using ModSettings.Ui.Styles.Primitives;
+using ModSettings.Ui.Elements;
 
 namespace ModSettings;
 
@@ -15,20 +14,43 @@ internal static class ThemeReader
 {
     private static readonly MelonLogger.Instance Logger = new(nameof(ThemeReader));
 
+    private const int DefaultArrowWidth = 32;
+    private const float SectionHeaderRightMargin = 32f;
+
     public static Theme Read(Il2Cpp.Panel_OptionsMenu options)
     {
         if (options == null)
         {
-            Logger.Warning("Panel_OptionsMenu is null. Returning empty theme.");
-            return Theme.Empty;
+            Logger.Warning("Panel_OptionsMenu is null. Returning default theme.");
+            return Theme.Default;
         }
 
-        BasicMenuStyle basicMenu = ReadBasicMenu(Il2Cpp.InterfaceManager.s_BasicMenuPrefab);
-        BackgroundStyle background = basicMenu.Background ?? BackgroundStyle.Empty;
-        BreadcrumbsStyle breadcrumbs = ReadBreadcrumbs(options);
-        OptionListStyle optionList = ReadOptionList(options, basicMenu.Title);
-        ComboBoxStyle comboBox = ReadComboBox(options.m_ShadowsPopupList);
-        SliderStyle slider = ReadSlider(options.m_FieldOfViewSlider, optionList.Row.ControlCenterX);
+        GameObject? basicMenuPrefab = Il2Cpp.InterfaceManager.s_BasicMenuPrefab;
+        Il2Cpp.BasicMenu? basicMenuComponent = basicMenuPrefab != null
+            ? basicMenuPrefab.GetComponent<Il2Cpp.BasicMenu>()
+            : null;
+
+        BasicMenuStyle basicMenu = BasicMenuStyle.From(basicMenuPrefab, basicMenuComponent);
+
+        BackgroundStyle background = basicMenuComponent != null
+            ? ReadBackground(basicMenuComponent.m_CommonBackgroundObject)
+            : BackgroundStyle.Default;
+
+        LabelStyle? titleStyle = (basicMenuComponent != null && basicMenuComponent.m_TitleLabel != null)
+            ? LabelStyle.From(basicMenuComponent.m_TitleLabel)
+            : null;
+
+        ScrollbarStyle scrollbar = ReadScrollbar(basicMenuComponent);
+        MenuRepeatTiming menuRepeat = ReadMenuRepeat();
+        SliderRepeatTiming sliderRepeat = ReadSliderRepeat(options);
+
+        Il2Cpp.ConsoleComboBox? sampleCombo = FindSampleComboBox(options);
+        Il2Cpp.ConsoleSlider? sampleSlider = FindSampleSlider(options);
+
+        BreadcrumbsStyle breadcrumbs = ReadBreadcrumbs(options, sampleCombo);
+        ComboBoxStyle comboBox = ReadComboBox(sampleCombo);
+        OptionListStyle optionList = ReadOptionList(options, sampleCombo, comboBox, titleStyle, scrollbar);
+        SliderStyle slider = ReadSlider(sampleSlider, optionList.Row.ControlOffset);
 
         return new Theme(
             UILayer: options.gameObject.layer,
@@ -37,58 +59,107 @@ internal static class ThemeReader
             Breadcrumbs: breadcrumbs,
             OptionList: optionList,
             ComboBox: comboBox,
-            Slider: slider
+            Slider: slider,
+            MenuRepeat: menuRepeat,
+            SliderRepeat: sliderRepeat
         );
     }
 
-    private static BasicMenuStyle ReadBasicMenu(GameObject? basicMenuPrefab)
+    private static Il2Cpp.ConsoleComboBox? FindSampleComboBox(Il2Cpp.Panel_OptionsMenu options)
     {
-        if (basicMenuPrefab == null)
+        if (options.m_GraphicsResolutionPopupList != null)
         {
-            Logger.Warning("BasicMenuPrefab is null.");
-            return BasicMenuStyle.Empty;
+            return options.m_GraphicsResolutionPopupList;
+        }
+        if (options.m_ShadowsPopupList != null)
+        {
+            return options.m_ShadowsPopupList;
+        }
+        if (options.m_UnitsPopupList != null)
+        {
+            return options.m_UnitsPopupList;
         }
 
-        Il2Cpp.BasicMenu? basicMenu = basicMenuPrefab.GetComponent<Il2Cpp.BasicMenu>();
-        if (basicMenu == null)
+        return options.GetComponentInChildren<Il2Cpp.ConsoleComboBox>(true);
+    }
+
+    private static Il2Cpp.ConsoleSlider? FindSampleSlider(Il2Cpp.Panel_OptionsMenu options)
+    {
+        if (options.m_FieldOfViewSlider != null)
         {
-            Logger.Warning("BasicMenu component is missing on BasicMenuPrefab.");
-            return BasicMenuStyle.Empty with { Prefab = basicMenuPrefab };
+            return options.m_FieldOfViewSlider;
+        }
+        if (options.m_MasterSlider != null)
+        {
+            return options.m_MasterSlider;
+        }
+        if (options.m_MouseSensitivitySlider != null)
+        {
+            return options.m_MouseSensitivitySlider;
         }
 
-        var colors = new MenuItemPalette(
-            Normal: basicMenu.m_ButtonTextColor_Normal,
-            Selected: basicMenu.m_ButtonTextColor_Selected,
-            Hover: basicMenu.m_ButtonTextColor_Hover,
-            Disabled: basicMenu.m_ButtonTextColor_Disabled
+        return options.GetComponentInChildren<Il2Cpp.ConsoleSlider>(true);
+    }
+
+    private static GameObject? FindLeafTab(Il2Cpp.Panel_OptionsMenu options)
+    {
+        if (options.m_DisplayTab != null)
+        {
+            return options.m_DisplayTab;
+        }
+        if (options.m_QualityTab != null)
+        {
+            return options.m_QualityTab;
+        }
+        if (options.m_AudioTab != null)
+        {
+            return options.m_AudioTab;
+        }
+        if (options.m_ControlsTab != null)
+        {
+            return options.m_ControlsTab;
+        }
+
+        return options.m_AccessibilityTab;
+    }
+
+    private static MenuRepeatTiming ReadMenuRepeat()
+    {
+        MenuRepeatTiming defaults = MenuRepeatTiming.Default;
+
+        return new MenuRepeatTiming(
+            FirstDelay: Il2Cpp.Utils.MENU_MOVEMENT_FIRSTDELAY > 0f
+                ? Il2Cpp.Utils.MENU_MOVEMENT_FIRSTDELAY
+                : defaults.FirstDelay,
+            Delay: Il2Cpp.Utils.MENU_MOVEMENT_DELAY > 0f
+                ? Il2Cpp.Utils.MENU_MOVEMENT_DELAY
+                : defaults.Delay,
+            AfterFive: Il2Cpp.Utils.MENU_MOVEMENT_AFTER_FIVE > 0f
+                ? Il2Cpp.Utils.MENU_MOVEMENT_AFTER_FIVE
+                : defaults.AfterFive,
+            AfterFifteen: Il2Cpp.Utils.MENU_MOVEMENT_AFTER_FIFTEEN > 0f
+                ? Il2Cpp.Utils.MENU_MOVEMENT_AFTER_FIFTEEN
+                : defaults.AfterFifteen,
+            Deadzone: Il2Cpp.Utils.m_MenuAxisDeadzone > 0f
+                ? Il2Cpp.Utils.m_MenuAxisDeadzone
+                : defaults.Deadzone
         );
+    }
 
-        LabelStyle? title = basicMenu.m_TitleLabel != null
-            ? LabelStyle.From(basicMenu.m_TitleLabel)
-            : null;
-        if (title == null)
-        {
-            Logger.Warning("BasicMenu.m_TitleLabel is null.");
-        }
+    private static SliderRepeatTiming ReadSliderRepeat(Il2Cpp.Panel_OptionsMenu source)
+    {
+        SliderRepeatTiming defaults = SliderRepeatTiming.Default;
 
-        LabelStyle? subtitle = basicMenu.m_TitleHeaderLabel != null
-            ? LabelStyle.From(basicMenu.m_TitleHeaderLabel)
-            : null;
-        if (subtitle == null)
-        {
-            Logger.Warning("BasicMenu.m_TitleHeaderLabel is null.");
-        }
-
-        BackgroundStyle background = ReadBackground(basicMenu.m_CommonBackgroundObject);
-        MouseButtonStyle mouseButton = ReadMouseButton(basicMenu);
-
-        return new BasicMenuStyle(
-            Prefab: basicMenuPrefab,
-            Colors: colors,
-            Title: title,
-            Subtitle: subtitle,
-            Background: background,
-            MouseButton: mouseButton
+        return new SliderRepeatTiming(
+            InitialInterval: source.m_SliderTimerMin > 0f
+                ? source.m_SliderTimerMin
+                : defaults.InitialInterval,
+            MinInterval: source.m_SliderTimerMax > 0f
+                ? source.m_SliderTimerMax
+                : defaults.MinInterval,
+            TimeToMaxSpeed: source.m_SliderTimeToMaxScroll > 0f
+                ? source.m_SliderTimeToMaxScroll
+                : defaults.TimeToMaxSpeed
         );
     }
 
@@ -97,137 +168,327 @@ internal static class ThemeReader
         if (commonBackground == null)
         {
             Logger.Warning("CommonBackgroundObject is null.");
-            return BackgroundStyle.Empty;
+            return BackgroundStyle.Default;
         }
 
         var sprites = commonBackground.GetComponentsInChildren<Il2Cpp.UISprite>(true);
         if (sprites.Length == 0)
         {
             Logger.Warning("No UISprite components found in CommonBackgroundObject.");
-            return BackgroundStyle.Empty;
+            return BackgroundStyle.Default;
         }
 
         var layers = new List<BackgroundLayer>(sprites.Length);
         for (int i = 0; i < sprites.Length; i++)
         {
+            Il2Cpp.UISprite sprite = sprites[i];
+            RectAnchorStyle? rectAnchors = RectAnchorStyle.TryFrom(sprite);
+
+            LayerPlacement placement = rectAnchors != null
+                ? new LayerPlacement.Anchored(rectAnchors)
+                : new LayerPlacement.Fullscreen();
+
             layers.Add(new BackgroundLayer(
-                Sprite: SpriteStyle.From(sprites[i]),
-                IsFullscreen: true
+                Sprite: SpriteStyle.From(sprite),
+                LocalScale: sprite.transform.localScale,
+                Placement: placement
             ));
         }
 
         return new BackgroundStyle(layers);
     }
 
-    private static MouseButtonStyle ReadMouseButton(Il2Cpp.BasicMenu basicMenu)
+    private static BreadcrumbsStyle ReadBreadcrumbs(
+        Il2Cpp.Panel_OptionsMenu options,
+        Il2Cpp.ConsoleComboBox? sampleCombo
+    )
     {
-        var spawner = basicMenu.GetComponentInChildren<Il2Cpp.GenericButtonMouseSpawner>(true);
-        GameObject? prefab = spawner != null ? spawner.m_Prefab : null;
-
-        if (prefab == null)
+        GameObject? sourceTab;
+        if (options.m_VisualsTab != null)
         {
-            Logger.Warning("GenericButtonMouseSpawner.m_Prefab was not found on BasicMenu.");
+            sourceTab = options.m_VisualsTab;
+        }
+        else
+        {
+            sourceTab = options.m_DisplayTab;
         }
 
-        return new MouseButtonStyle(prefab);
-    }
-
-    private static BreadcrumbsStyle ReadBreadcrumbs(Il2Cpp.Panel_OptionsMenu options)
-    {
-        if (options.m_VisualsTab == null || options.m_VisualsMenu == null)
+        if (sourceTab == null)
         {
-            Logger.Warning("Panel_OptionsMenu.m_VisualsTab or m_VisualsMenu is null.");
-            return BreadcrumbsStyle.Empty;
+            Logger.Warning("No tab with breadcrumbs found on Panel_OptionsMenu.");
+            return BreadcrumbsStyle.Default;
         }
 
-        Transform menuTransform = options.m_VisualsMenu.transform;
+        Transform? menuTransform = options.m_VisualsMenu != null
+            ? options.m_VisualsMenu.transform
+            : null;
+
+        Transform? controlsTransform = sampleCombo != null
+            ? sampleCombo.transform.parent
+            : null;
 
         Il2Cpp.UILabel? foundLabel = null;
         Il2Cpp.UISprite? foundArrow = null;
 
-        var labels = options.m_VisualsTab.GetComponentsInChildren<Il2Cpp.UILabel>(true);
+        var labels = sourceTab.GetComponentsInChildren<Il2Cpp.UILabel>(true);
         for (int i = 0; i < labels.Length; i++)
         {
-            if (!labels[i].transform.IsChildOf(menuTransform))
+            Il2Cpp.UILabel candidate = labels[i];
+            Transform t = candidate.transform;
+
+            if (!candidate.isAnchored
+                || (menuTransform != null && t.IsChildOf(menuTransform))
+                || (controlsTransform != null && t.IsChildOf(controlsTransform)))
             {
-                foundLabel = labels[i];
-                break;
+                continue;
             }
+
+            foundLabel = candidate;
+            break;
         }
 
-        var sprites = options.m_VisualsTab.GetComponentsInChildren<Il2Cpp.UISprite>(true);
+        var sprites = sourceTab.GetComponentsInChildren<Il2Cpp.UISprite>(true);
         for (int i = 0; i < sprites.Length; i++)
         {
-            if (!sprites[i].transform.IsChildOf(menuTransform))
+            Il2Cpp.UISprite candidate = sprites[i];
+            Transform t = candidate.transform;
+
+            if (!candidate.isAnchored
+                || t.parent == sourceTab.transform
+                || (menuTransform != null && t.IsChildOf(menuTransform))
+                || (controlsTransform != null && t.IsChildOf(controlsTransform)))
             {
-                foundArrow = sprites[i];
-                break;
+                continue;
             }
+
+            foundArrow = candidate;
+            break;
         }
 
         if (foundLabel == null)
         {
-            Logger.Warning("Breadcrumb UILabel was not found in m_VisualsTab.");
-        }
-        if (foundArrow == null)
-        {
-            Logger.Warning("Breadcrumb arrow UISprite was not found in m_VisualsTab.");
+            Logger.Warning("Breadcrumb UILabel was not found.");
         }
 
-        float gap = BreadcrumbsStyle.Empty.Gap;
-        if (foundArrow != null && foundLabel != null)
+        if (foundArrow == null)
         {
-            float arrowRightX = foundArrow.transform.localPosition.x + foundArrow.localCorners[2].x;
-            float labelLeftX = foundLabel.transform.localPosition.x + foundLabel.localCorners[0].x;
-            gap = Mathf.Max(0f, labelLeftX - arrowRightX);
+            Logger.Warning("Breadcrumb arrow UISprite was not found.");
         }
+
+        BreadcrumbsStyle defaults = BreadcrumbsStyle.Default;
+
+        int arrowLeft = foundArrow != null && foundArrow.isAnchored
+            ? foundArrow.leftAnchor.absolute
+            : defaults.ArrowLeftOffset;
+        int arrowRight = foundArrow != null && foundArrow.isAnchored
+            ? foundArrow.rightAnchor.absolute
+            : defaults.ArrowRightOffset;
+        int arrowBottom = foundArrow != null && foundArrow.isAnchored
+            ? foundArrow.bottomAnchor.absolute
+            : defaults.ArrowBottomOffset;
+        int arrowTop = foundArrow != null && foundArrow.isAnchored
+            ? foundArrow.topAnchor.absolute
+            : defaults.ArrowTopOffset;
+
+        int labelLeft = foundLabel != null && foundLabel.isAnchored
+            ? foundLabel.leftAnchor.absolute
+            : defaults.LabelLeftOffset;
 
         return new BreadcrumbsStyle(
             Label: foundLabel != null ? LabelStyle.From(foundLabel) : null,
             Arrow: foundArrow != null ? SpriteStyle.From(foundArrow) : null,
-            Gap: gap
+            ArrowLeftOffset: arrowLeft,
+            ArrowRightOffset: arrowRight,
+            ArrowBottomOffset: arrowBottom,
+            ArrowTopOffset: arrowTop,
+            LabelLeftOffset: labelLeft
         );
     }
 
-    private static OptionListStyle ReadOptionList(Il2Cpp.Panel_OptionsMenu options, LabelStyle? titleStyle)
+    private static ScrollbarStyle ReadScrollbar(Il2Cpp.BasicMenu? basicMenu)
     {
-        OptionRowStyle row = ReadOptionRow(options.m_ShadowsPopupList);
-        OptionDescriptionStyle description = ReadOptionDescription(options);
-        ScrollbarStyle scrollbar = ReadScrollbar();
+        if (basicMenu == null || basicMenu.m_Scrollbar == null)
+        {
+            Logger.Warning("BasicMenu or BasicMenu.m_Scrollbar is null. Using default ScrollbarStyle.");
+            return ScrollbarStyle.Default;
+        }
 
-        LabelStyle? sectionHeader = row.Name != null && titleStyle != null
+        var spawner = basicMenu.m_Scrollbar.GetComponentInChildren<Il2Cpp.GenericScrollbarSpawner>(true);
+        if (spawner == null || spawner.m_Prefab == null)
+        {
+            Logger.Warning("GenericScrollbarSpawner or its m_Prefab is missing on BasicMenu.m_Scrollbar.");
+            return ScrollbarStyle.Default;
+        }
+
+        return new ScrollbarStyle(
+            Prefab: spawner.m_Prefab,
+            MarginLeftFromDescription: ScrollbarStyle.Default.MarginLeftFromDescription
+        );
+    }
+
+    private static TweenAlphaStyle ReadTweenAlpha(Il2Cpp.TweenAlpha source) => new(
+        From: source.from,
+        To: source.to,
+        Duration: source.duration,
+        IgnoreTimeScale: source.ignoreTimeScale
+    );
+
+    private static OptionListStyle ReadOptionList(
+        Il2Cpp.Panel_OptionsMenu options,
+        Il2Cpp.ConsoleComboBox? sampleCombo,
+        ComboBoxStyle comboBox,
+        LabelStyle? titleStyle,
+        ScrollbarStyle scrollbar
+    )
+    {
+        OptionListStyle defaults = OptionListStyle.Default;
+
+        float rowSpacing = options.m_MenuItemSpacing != 0f
+            ? Mathf.Abs(options.m_MenuItemSpacing)
+            : defaults.RowSpacing;
+
+        OptionRowStyle row = ReadOptionRow(sampleCombo, comboBox, rowSpacing);
+        OptionDescriptionStyle description = ReadOptionDescription(options);
+        BackgroundStyle pageBackground = ReadLeafBackground(options, FindLeafTab(options));
+
+        int sectionWidth = Mathf.Max(200, (int)(description.OffsetX - SectionHeaderRightMargin));
+        LabelStyle? sectionHeader = (row.Name != null && titleStyle != null)
             ? row.Name with
             {
                 Color = titleStyle.Color,
-                OverflowMethod = Il2Cpp.UILabel.Overflow.ResizeFreely
+                Width = sectionWidth,
+                OverflowMethod = Il2Cpp.UILabel.Overflow.ShrinkContent
             }
             : row.Name;
 
-        float rowSpacing = options.m_MenuItemSpacing > 0f
-            ? options.m_MenuItemSpacing
-            : OptionListStyle.Empty.RowSpacing;
+        AnchorStyle anchor = defaults.Anchor;
+        Vector3 firstRowOffset = defaults.FirstRowOffset;
+
+        if (sampleCombo != null)
+        {
+            Transform? container = sampleCombo.transform.parent;
+            Il2Cpp.UIAnchor? uiAnchor = container != null
+                ? container.GetComponent<Il2Cpp.UIAnchor>()
+                : null;
+
+            if (uiAnchor != null)
+            {
+                anchor = AnchorStyle.From(uiAnchor);
+            }
+            else
+            {
+                Logger.Warning("UIAnchor not found on sample option container. Using default anchor.");
+            }
+
+            Vector3 labelLocalOffset = sampleCombo.m_LableName != null
+                ? sampleCombo.m_LableName.transform.localPosition
+                : Vector3.zero;
+
+            firstRowOffset = sampleCombo.transform.localPosition + labelLocalOffset;
+        }
 
         return new OptionListStyle(
+            Anchor: anchor,
+            FirstRowOffset: firstRowOffset,
             Row: row,
             Description: description,
             Scrollbar: scrollbar,
+            Background: pageBackground,
             SectionHeader: sectionHeader,
-            RowSpacing: rowSpacing
+            RowSpacing: rowSpacing,
+            ViewportHeight: defaults.ViewportHeight,
+            ClipSoftnessY: defaults.ClipSoftnessY
         );
     }
 
-    private static OptionRowStyle ReadOptionRow(Il2Cpp.ConsoleComboBox? sample)
+    private static BackgroundStyle ReadLeafBackground(Il2Cpp.Panel_OptionsMenu options, GameObject? leafTab)
     {
+        if (leafTab == null)
+        {
+            Logger.Warning("Leaf settings tab is null.");
+            return BackgroundStyle.Default;
+        }
+
+        Transform referenceSpace = (options.m_MainTab != null && options.m_MainTab.transform.parent != null)
+            ? options.m_MainTab.transform.parent
+            : options.transform;
+
+        Transform tabTransform = leafTab.transform;
+        var layers = new List<BackgroundLayer>(3);
+
+        for (int i = 0; i < tabTransform.childCount; i++)
+        {
+            Il2Cpp.UISprite? sprite = tabTransform.GetChild(i).GetComponent<Il2Cpp.UISprite>();
+            if (sprite == null)
+            {
+                continue;
+            }
+
+            string name = sprite.gameObject.name.ToLowerInvariant();
+            bool isBackgroundLayer = name.Contains("mark")
+                                  || name.Contains("vignette")
+                                  || name.Contains("bg")
+                                  || name.Contains("background");
+
+            if (!isBackgroundLayer)
+            {
+                continue;
+            }
+
+            RectAnchorStyle? rectAnchors = RectAnchorStyle.TryFrom(sprite);
+            LayerPlacement placement;
+
+            if (rectAnchors != null)
+            {
+                placement = new LayerPlacement.Anchored(rectAnchors);
+            }
+            else if (name.Contains("vignette") || name.Contains("bg") || name.Contains("background"))
+            {
+                placement = new LayerPlacement.Fullscreen();
+            }
+            else
+            {
+                Vector3 localPos = referenceSpace.InverseTransformPoint(sprite.transform.position);
+                placement = new LayerPlacement.Direct(localPos);
+            }
+
+            layers.Add(new BackgroundLayer(
+                Sprite: SpriteStyle.From(sprite),
+                LocalScale: sprite.transform.localScale,
+                Placement: placement
+            ));
+        }
+
+        if (layers.Count == 0)
+        {
+            Logger.Warning("No background layers (bg, vignette, mark) found on leaf tab.");
+            return BackgroundStyle.Default;
+        }
+
+        return new BackgroundStyle(layers);
+    }
+
+    private static OptionRowStyle ReadOptionRow(
+        Il2Cpp.ConsoleComboBox? sample,
+        ComboBoxStyle comboBox,
+        float rowSpacing
+    )
+    {
+        OptionRowStyle defaults = OptionRowStyle.Default;
+
         if (sample == null)
         {
-            Logger.Warning("Sample ConsoleComboBox (m_ShadowsPopupList) is null.");
-            return OptionRowStyle.Empty;
+            Logger.Warning("Sample ConsoleComboBox is null. Using default OptionRowStyle.");
+            return defaults;
         }
 
         Il2Cpp.UILabel? nameLabel = sample.m_LableName;
         Il2Cpp.UILabel? valueLabel = sample.m_LableValue;
 
-        LabelStyle? name = nameLabel != null ? LabelStyle.From(nameLabel) : null;
+        LabelStyle? name = nameLabel != null
+            ? LabelStyle.From(nameLabel)
+            : null;
+
         if (name == null)
         {
             Logger.Warning("ConsoleComboBox.m_LableName is null.");
@@ -236,47 +497,82 @@ internal static class ThemeReader
         Il2Cpp.UISprite? bgSprite = sample.m_Background != null
             ? sample.m_Background.GetComponent<Il2Cpp.UISprite>()
             : null;
-        SpriteStyle? highlight = bgSprite != null ? SpriteStyle.From(bgSprite) : null;
+
+        SpriteStyle? highlight = bgSprite != null
+            ? SpriteStyle.From(bgSprite)
+            : null;
+
         if (highlight == null)
         {
             Logger.Warning("ConsoleComboBox.m_Background UISprite is null.");
         }
 
-        Vector3 highlightOffset = sample.m_Background != null && nameLabel != null
+        Vector3 highlightOffset = (sample.m_Background != null && nameLabel != null)
             ? sample.m_Background.transform.localPosition - nameLabel.transform.localPosition
-            : new Vector3(800f, 2f, 0f);
+            : defaults.HighlightOffset;
 
-        float controlCenterX = nameLabel != null && valueLabel != null
-            ? valueLabel.transform.localPosition.x - nameLabel.transform.localPosition.x
-            : OptionRowStyle.Empty.ControlCenterX;
+        Vector2 controlOffset = (nameLabel != null && valueLabel != null)
+            ? (Vector2)(valueLabel.transform.localPosition - nameLabel.transform.localPosition)
+            : defaults.ControlOffset;
 
-        float arrowHalfSpread = sample.m_ButtonDecrease != null && sample.m_ButtonIncrease != null
-            ? Mathf.Abs(sample.m_ButtonIncrease.transform.localPosition.x
-                - sample.m_ButtonDecrease.transform.localPosition.x) * 0.5f
-            : ComboBoxStyle.Empty.ArrowHalfSpreadX;
+        int leftArrowWidth = comboBox.ArrowLeft != null
+            ? comboBox.ArrowLeft.Width
+            : DefaultArrowWidth;
 
-        Il2Cpp.UISprite? leftSprite = sample.m_ButtonDecrease != null
-            ? sample.m_ButtonDecrease.GetComponentInChildren<Il2Cpp.UISprite>(true)
-            : null;
-        int arrowWidth = leftSprite != null ? leftSprite.width : 32;
+        int rightArrowWidth = comboBox.ArrowRight != null
+            ? comboBox.ArrowRight.Width
+            : DefaultArrowWidth;
 
         if (name != null)
         {
-            int safeWidth = Mathf.Max(100, (int)(controlCenterX - arrowHalfSpread - arrowWidth));
-            int safeHeight = Mathf.Max(name.Height, name.FontSize.Cyrillic + 4);
+            float leftArrowEdgeX = controlOffset.x + comboBox.ArrowLeftOffset.x - leftArrowWidth * 0.5f;
+            int safeWidth = Mathf.Max(100, (int)(leftArrowEdgeX - 8f));
+            int safeHeight = Mathf.Max(name.Height, name.FontSize.Max + 4);
+
             name = name with
             {
-                Width = Mathf.Min(name.Width, safeWidth),
+                Width = safeWidth,
                 Height = safeHeight,
                 OverflowMethod = Il2Cpp.UILabel.Overflow.ShrinkContent
             };
         }
 
-        return new OptionRowStyle(name, highlight, highlightOffset, controlCenterX);
+        int calculatedRowWidth = Mathf.RoundToInt(
+            controlOffset.x + comboBox.ArrowRightOffset.x + rightArrowWidth * 0.5f + 8f
+        );
+
+        BoxCollider? rowCollider = sample.GetComponent<BoxCollider>();
+        int hitAreaWidth = (rowCollider != null && rowCollider.size.x > 0f)
+            ? Mathf.Max(Mathf.RoundToInt(rowCollider.size.x), calculatedRowWidth)
+            : calculatedRowWidth;
+
+        int hitAreaHeight = (rowCollider != null && rowCollider.size.y > 0f)
+            ? Mathf.RoundToInt(rowCollider.size.y)
+            : Mathf.RoundToInt(rowSpacing);
+
+        Il2Cpp.TweenAlpha? highlightTween = sample.m_Background != null
+            ? sample.m_Background.GetComponent<Il2Cpp.TweenAlpha>()
+            : null;
+
+        TweenAlphaStyle highlightFade = highlightTween != null
+            ? ReadTweenAlpha(highlightTween)
+            : defaults.HighlightFade;
+
+        return new OptionRowStyle(
+            Name: name,
+            Highlight: highlight,
+            HighlightOffset: highlightOffset,
+            ControlOffset: controlOffset,
+            HitAreaWidth: hitAreaWidth,
+            HitAreaHeight: hitAreaHeight,
+            HighlightFade: highlightFade
+        );
     }
 
     private static OptionDescriptionStyle ReadOptionDescription(Il2Cpp.Panel_OptionsMenu options)
     {
+        OptionDescriptionStyle defaults = OptionDescriptionStyle.Default;
+
         LabelStyle? label = options.m_OptionDescriptionLabel != null
             ? LabelStyle.From(options.m_OptionDescriptionLabel)
             : null;
@@ -288,37 +584,24 @@ internal static class ThemeReader
 
         float offsetX = options.m_DescriptionLabelHorizontalPosition != 0f
             ? options.m_DescriptionLabelHorizontalPosition
-            : OptionDescriptionStyle.Empty.OffsetX;
+            : defaults.OffsetX;
 
         return new OptionDescriptionStyle(label, offsetX);
     }
 
-    private static ScrollbarStyle ReadScrollbar()
-    {
-        var objects = Resources.FindObjectsOfTypeAll(Il2CppType.Of<Il2Cpp.GenericScrollbarSpawner>());
-        for (int i = 0; i < objects.Length; i++)
-        {
-            var spawner = objects[i].TryCast<Il2Cpp.GenericScrollbarSpawner>();
-            if (spawner != null && spawner.m_Prefab != null)
-            {
-                return new ScrollbarStyle(spawner.m_Prefab);
-            }
-        }
-
-        Logger.Warning("GenericScrollbarSpawner.m_Prefab was not found in memory.");
-        return ScrollbarStyle.Empty;
-    }
-
     private static ComboBoxStyle ReadComboBox(Il2Cpp.ConsoleComboBox? comboBox)
     {
+        ComboBoxStyle defaults = ComboBoxStyle.Default;
+
         if (comboBox == null)
         {
-            return ComboBoxStyle.Empty;
+            return defaults;
         }
 
         LabelStyle? value = comboBox.m_LableValue != null
             ? LabelStyle.From(comboBox.m_LableValue)
             : null;
+
         if (value == null)
         {
             Logger.Warning("ConsoleComboBox.m_LableValue is null.");
@@ -327,67 +610,139 @@ internal static class ThemeReader
         Il2Cpp.UISprite? leftSprite = comboBox.m_ButtonDecrease != null
             ? comboBox.m_ButtonDecrease.GetComponentInChildren<Il2Cpp.UISprite>(true)
             : null;
+
         Il2Cpp.UISprite? rightSprite = comboBox.m_ButtonIncrease != null
             ? comboBox.m_ButtonIncrease.GetComponentInChildren<Il2Cpp.UISprite>(true)
             : null;
 
-        SpriteStyle? arrowLeft = leftSprite != null ? SpriteStyle.From(leftSprite) : null;
-        SpriteStyle? arrowRight = rightSprite != null ? SpriteStyle.From(rightSprite) : null;
+        SpriteStyle? arrowLeft = leftSprite != null
+            ? SpriteStyle.From(leftSprite)
+            : null;
 
-        if (arrowLeft == null) Logger.Warning("ConsoleComboBox.m_ButtonDecrease UISprite is null.");
-        if (arrowRight == null) Logger.Warning("ConsoleComboBox.m_ButtonIncrease UISprite is null.");
+        SpriteStyle? arrowRight = rightSprite != null
+            ? SpriteStyle.From(rightSprite)
+            : null;
 
-        float arrowHalfSpreadX = ComboBoxStyle.Empty.ArrowHalfSpreadX;
-        if (comboBox.m_ButtonDecrease != null && comboBox.m_ButtonIncrease != null)
+        if (arrowLeft == null)
         {
-            float leftX = comboBox.m_ButtonDecrease.transform.localPosition.x;
-            float rightX = comboBox.m_ButtonIncrease.transform.localPosition.x;
-            arrowHalfSpreadX = Mathf.Abs(leftX - rightX) * 0.5f;
+            Logger.Warning("ConsoleComboBox.m_ButtonDecrease UISprite is null.");
+        }
+
+        if (arrowRight == null)
+        {
+            Logger.Warning("ConsoleComboBox.m_ButtonIncrease UISprite is null.");
+        }
+
+        Il2Cpp.UIButtonColor? buttonColorSource;
+        if (comboBox.m_ButtonDecrease != null)
+        {
+            buttonColorSource = (Il2Cpp.UIButton?)comboBox.m_ButtonDecrease;
+        }
+        else
+        {
+            buttonColorSource = comboBox.m_ButtonIncrease;
+        }
+
+        ButtonColorStyle arrowButtonColors = buttonColorSource != null
+            ? ButtonColorStyle.From(buttonColorSource)
+            : defaults.ArrowButtonColors;
+
+        BoxCollider? arrowCollider = comboBox.m_ButtonDecrease != null
+            ? comboBox.m_ButtonDecrease.GetComponent<BoxCollider>()
+            : null;
+
+        Vector2 arrowColliderSize = (arrowCollider != null && arrowCollider.size.x > 0f)
+            ? new Vector2(arrowCollider.size.x, arrowCollider.size.y)
+            : defaults.ArrowColliderSize;
+
+        Vector3 valuePos = comboBox.m_LableValue != null
+            ? comboBox.m_LableValue.transform.localPosition
+            : Vector3.zero;
+
+        Vector2 arrowLeftOffset = defaults.ArrowLeftOffset;
+        if (leftSprite != null)
+        {
+            Vector3 leftLocalPos = comboBox.transform.InverseTransformPoint(leftSprite.transform.position);
+            arrowLeftOffset = (Vector2)(leftLocalPos - valuePos);
+        }
+        else if (comboBox.m_ButtonDecrease != null)
+        {
+            arrowLeftOffset = (Vector2)(comboBox.m_ButtonDecrease.transform.localPosition - valuePos);
+        }
+
+        Vector2 arrowRightOffset = defaults.ArrowRightOffset;
+        if (rightSprite != null)
+        {
+            Vector3 rightLocalPos = comboBox.transform.InverseTransformPoint(rightSprite.transform.position);
+            arrowRightOffset = (Vector2)(rightLocalPos - valuePos);
+        }
+        else if (comboBox.m_ButtonIncrease != null)
+        {
+            arrowRightOffset = (Vector2)(comboBox.m_ButtonIncrease.transform.localPosition - valuePos);
         }
 
         if (value != null)
         {
-            int arrowWidth = arrowLeft?.Width ?? 32;
-            int safeWidth = Mathf.Max(60, (int)(arrowHalfSpreadX * 2f - arrowWidth * 1.5f));
-            int safeHeight = Mathf.Max(value.Height, value.FontSize.Cyrillic + 4);
+            int arrowWidth = arrowLeft != null ? arrowLeft.Width : DefaultArrowWidth;
+            float arrowSpan = Mathf.Abs(arrowRightOffset.x - arrowLeftOffset.x);
+            int safeWidth = Mathf.Max(60, (int)(arrowSpan - arrowWidth * 1.5f));
+            int safeHeight = Mathf.Max(value.Height, value.FontSize.Max + 4);
+
             value = value with
             {
-                Width = Mathf.Min(value.Width, safeWidth),
+                Width = safeWidth,
                 Height = safeHeight,
                 OverflowMethod = Il2Cpp.UILabel.Overflow.ShrinkContent
             };
         }
 
-        return new ComboBoxStyle(value, arrowLeft, arrowRight, arrowHalfSpreadX);
+        return new ComboBoxStyle(
+            Value: value,
+            ArrowLeft: arrowLeft,
+            ArrowRight: arrowRight,
+            ArrowButtonColors: arrowButtonColors,
+            ArrowColliderSize: arrowColliderSize,
+            ArrowLeftOffset: arrowLeftOffset,
+            ArrowRightOffset: arrowRightOffset
+        );
     }
 
-    private static SliderStyle ReadSlider(Il2Cpp.ConsoleSlider? slider, float rowControlCenterX)
+    private static SliderStyle ReadSlider(Il2Cpp.ConsoleSlider? slider, Vector2 rowControlOffset)
     {
+        SliderStyle defaults = SliderStyle.Default;
+
         if (slider == null)
         {
-            Logger.Warning("Panel_OptionsMenu.m_FieldOfViewSlider is null.");
-            return SliderStyle.Empty;
+            Logger.Warning("Sample ConsoleSlider is null. Using default SliderStyle.");
+            return defaults;
         }
 
         GameObject? holder = slider.m_SliderObject;
+
         Il2Cpp.GenericSliderSpawner? spawner = holder != null
             ? holder.GetComponent<Il2Cpp.GenericSliderSpawner>()
             : null;
 
-        GameObject? prefab = spawner != null ? spawner.m_Prefab : null;
+        GameObject? prefab = spawner != null
+            ? spawner.m_Prefab
+            : null;
+
         if (prefab == null)
         {
             Logger.Warning("GenericSliderSpawner.m_Prefab is missing on ConsoleSlider.");
         }
 
-        float offsetX = SliderStyle.Empty.OffsetX;
+        Vector2 slotOffset = defaults.SlotOffset;
         if (holder != null && slider.m_LableName != null)
         {
-            offsetX = holder.transform.localPosition.x
-                    - slider.m_LableName.transform.localPosition.x
-                    - rowControlCenterX;
+            Vector3 diff = holder.transform.localPosition - slider.m_LableName.transform.localPosition;
+            slotOffset = new Vector2(diff.x - rowControlOffset.x, diff.y - rowControlOffset.y);
         }
 
-        return new SliderStyle(prefab, offsetX);
+        return new SliderStyle(
+            Prefab: prefab,
+            SlotOffset: slotOffset,
+            DefaultSteps: defaults.DefaultSteps
+        );
     }
 }

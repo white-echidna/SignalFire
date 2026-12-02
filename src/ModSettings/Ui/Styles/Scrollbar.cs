@@ -1,10 +1,20 @@
 using UnityEngine;
 
-namespace ModSettings.Ui;
+namespace ModSettings.Ui.Styles;
 
+/// <summary>
+/// Represents the visual template for scrollbars.
+/// </summary>
 internal sealed record ScrollbarStyle(
-    GameObject? Prefab = null
+    GameObject? Prefab,
+    float MarginLeftFromDescription
 )
 {
-    public static readonly ScrollbarStyle Empty = new();
+    /// <summary>
+    /// The default scrollbar style.
+    /// </summary>
+    public static readonly ScrollbarStyle Default = new(
+        Prefab: null,
+        MarginLeftFromDescription: 48f
+    );
 }

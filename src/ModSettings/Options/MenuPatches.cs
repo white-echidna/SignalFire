@@ -1,5 +1,3 @@
-using System;
-
 using HarmonyLib;
 using MelonLoader;
 
@@ -11,6 +9,9 @@ internal static class MenuPatches
 {
     private const string ModsMenuItemId = "ModSettings_ModsRoot";
     private const int ModsMenuItemDataIndex = 0x4D53;
+
+    private const string ModsMenuTitle = "ГРАФИКА";
+    private const string ModsMenuDescription = "Settings for installed modifications.";
 
     private static readonly MelonLogger.Instance Logger = new(nameof(MenuPatches));
 
@@ -52,8 +53,8 @@ internal static class MenuPatches
             ModsMenuItemId,
             ModsMenuItemDataIndex,
             menu.GetItemCount(),
-            "Модификации",
-            "Настройки установленных модификаций.",
+            ModsMenuTitle,
+            ModsMenuDescription,
             null,
             new Action(() =>
             {
@@ -92,7 +93,11 @@ internal static class MenuPatches
     {
         private static void Postfix()
         {
-            Navigation?.OnUpdate();
+            var nav = Navigation;
+            if (nav != null && nav.HasActivePage)
+            {
+                nav.OnUpdate();
+            }
         }
     }
 

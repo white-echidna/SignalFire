@@ -1,45 +1,65 @@
 using UnityEngine;
 
-namespace ModSettings.Ui;
+using ModSettings.Ui.Styles;
+
+namespace ModSettings.Ui.Elements;
 
 internal sealed class Background : Element
 {
-    public Background(GameObject parent, GameObject anchorTarget, BackgroundStyle style, int layer)
-        : base(parent, "Background", layer)
+    private readonly List<Il2Cpp.UISprite> _sprites = [];
+
+    public Background(
+        GameObject parent,
+        GameObject anchorTarget,
+        BackgroundStyle style,
+        int layer
+    ) : base(parent, "Background", layer)
     {
         for (int i = 0; i < style.Layers.Count; i++)
         {
             BackgroundLayer layerSpec = style.Layers[i];
-            Il2Cpp.UISprite sprite = CreateChild(Root, $"Layer_{i}", layer).AddComponent<Il2Cpp.UISprite>();
-            layerSpec.Sprite.ApplyTo(sprite);
+            GameObject layerObj = CreateChild(Root, $"Layer_{i}", layer);
+            Il2Cpp.UISprite sprite = layerObj.AddComponent<Il2Cpp.UISprite>();
 
-            if (layerSpec.IsFullscreen)
+            layerSpec.Sprite.ApplyTo(sprite);
+            layerObj.transform.localScale = layerSpec.LocalScale;
+
+            switch (layerSpec.Placement)
             {
-                AnchorFill(sprite, anchorTarget);
+                case LayerPlacement.Fullscreen fullscreen:
+                    AnchorFill(sprite, anchorTarget, fullscreen.Bleed);
+                    break;
+
+                case LayerPlacement.Anchored anchored:
+                    anchored.Anchors.ApplyTo(sprite, anchorTarget.transform);
+                    break;
+
+                case LayerPlacement.Direct direct:
+                    layerObj.transform.localPosition = direct.LocalPosition;
+                    break;
             }
-            else
+
+            _sprites.Add(sprite);
+        }
+    }
+
+    public void Refresh()
+    {
+        for (int i = 0; i < _sprites.Count; i++)
+        {
+            if (_sprites[i] != null && _sprites[i].isAnchored)
             {
-                AnchorToCenter(sprite, anchorTarget, layerSpec.CenterOffset);
+                _sprites[i].ResetAndUpdateAnchors();
             }
         }
     }
 
-    private static void AnchorToCenter(Il2Cpp.UIWidget widget, GameObject target, Vector2 offset)
+    protected override void Dispose(bool disposing)
     {
-        float halfW = widget.width * 0.5f;
-        float halfH = widget.height * 0.5f;
-
-        widget.leftAnchor.target = target.transform;
-        widget.leftAnchor.Set(0.5f, offset.x - halfW);
-        widget.rightAnchor.target = target.transform;
-        widget.rightAnchor.Set(0.5f, offset.x + halfW);
-
-        widget.bottomAnchor.target = target.transform;
-        widget.bottomAnchor.Set(0.5f, offset.y - halfH);
-        widget.topAnchor.target = target.transform;
-        widget.topAnchor.Set(0.5f, offset.y + halfH);
-
-        widget.updateAnchors = Il2Cpp.UIRect.AnchorUpdate.OnEnable;
-        widget.ResetAndUpdateAnchors();
+        if (disposing)
+        {
+            _sprites.Clear();
+        }
+        base.Dispose(disposing);
     }
 }

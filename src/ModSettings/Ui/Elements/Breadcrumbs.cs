@@ -1,8 +1,11 @@
-using System.Collections.Generic;
-
 using UnityEngine;
 
-namespace ModSettings.Ui;
+using ModSettings.Ui.Styles;
+using ModSettings.Ui.Styles.Primitives;
+
+#pragma warning disable IDE0031
+
+namespace ModSettings.Ui.Elements;
 
 internal sealed class Breadcrumbs : Element
 {
@@ -14,8 +17,7 @@ internal sealed class Breadcrumbs : Element
         BreadcrumbsStyle style,
         int layer,
         IReadOnlyList<string> segments
-    )
-        : base(parent, "Breadcrumbs", layer)
+    ) : base(parent, "Breadcrumbs", layer)
     {
         if (anchorHeader == null || segments.Count == 0)
         {
@@ -26,50 +28,47 @@ internal sealed class Breadcrumbs : Element
         FontSizeConfig headerFontSize = FontSizeConfig.From(anchorHeader);
 
         Il2Cpp.UIWidget previous = anchorHeader;
+        Transform anchorTransform = anchorHeader.transform;
 
         for (int i = 0; i < segments.Count; i++)
         {
             if (style.Arrow != null)
             {
-                Il2Cpp.UISprite arrow = CreateChild(Root, $"Arrow_{i}", layer).AddComponent<Il2Cpp.UISprite>();
+                Il2Cpp.UISprite arrow = CreateChild(Root, $"Arrow_{i}", layer)
+                    .AddComponent<Il2Cpp.UISprite>();
+
                 style.Arrow.ApplyTo(arrow);
-                arrow.pivot = Il2Cpp.UIWidget.Pivot.Center;
+                arrow.rawPivot = Il2Cpp.UIWidget.Pivot.Center;
 
-                arrow.leftAnchor.target = previous.transform;
-                arrow.leftAnchor.Set(1f, style.Gap);
-                arrow.rightAnchor.target = previous.transform;
-                arrow.rightAnchor.Set(1f, style.Gap + style.Arrow.Width);
-
-                arrow.bottomAnchor.target = anchorHeader.transform;
-                arrow.bottomAnchor.Set(0.5f, -style.Arrow.Height * 0.5f);
-                arrow.topAnchor.target = anchorHeader.transform;
-                arrow.topAnchor.Set(0.5f, style.Arrow.Height * 0.5f);
-
-                arrow.updateAnchors = Il2Cpp.UIRect.AnchorUpdate.OnEnable;
-                arrow.ResetAndUpdateAnchors();
+                SetupLeftAnchor(arrow, previous.transform, style.ArrowLeftOffset);
+                SetupRightAnchor(arrow, previous.transform, style.ArrowRightOffset);
+                SetupVerticalAnchors(
+                    arrow, anchorTransform,
+                    0f, style.ArrowBottomOffset,
+                    1f, style.ArrowTopOffset
+                );
+                FinalizeAnchors(arrow);
 
                 _widgets.Add(arrow);
                 previous = arrow;
             }
 
-            Il2Cpp.UILabel label = CreateChild(Root, $"Segment_{i}", layer).AddComponent<Il2Cpp.UILabel>();
+            Il2Cpp.UILabel label = CreateChild(Root, $"Segment_{i}", layer)
+                .AddComponent<Il2Cpp.UILabel>();
+
             labelStyle.ApplyTo(label);
             headerFontSize.ApplyTo(label);
-            label.pivot = Il2Cpp.UIWidget.Pivot.Left;
+
+            label.rawPivot = Il2Cpp.UIWidget.Pivot.Left;
             label.overflowMethod = Il2Cpp.UILabel.Overflow.ResizeFreely;
-            label.text = Il2Cpp.Localization.Get(segments[i]).ToUpperInvariant();
 
-            label.leftAnchor.target = previous.transform;
-            label.leftAnchor.Set(1f, style.Gap);
+            string localizedText = Il2Cpp.Localization.Get(segments[i]);
+            label.text = (localizedText ?? string.Empty).ToUpperInvariant();
+
+            SetupLeftAnchor(label, previous.transform, style.LabelLeftOffset);
             label.rightAnchor.target = null;
-
-            label.bottomAnchor.target = anchorHeader.transform;
-            label.bottomAnchor.Set(0f, 0f);
-            label.topAnchor.target = anchorHeader.transform;
-            label.topAnchor.Set(1f, 0f);
-
-            label.updateAnchors = Il2Cpp.UIRect.AnchorUpdate.OnEnable;
-            label.ResetAndUpdateAnchors();
+            SetupVerticalAnchors(label, anchorTransform, 0f, 0f, 1f, 0f);
+            FinalizeAnchors(label);
 
             _widgets.Add(label);
             previous = label;
@@ -80,7 +79,49 @@ internal sealed class Breadcrumbs : Element
     {
         for (int i = 0; i < _widgets.Count; i++)
         {
-            _widgets[i].ResetAndUpdateAnchors();
+            if (_widgets[i] != null)
+            {
+                _widgets[i].ResetAndUpdateAnchors();
+            }
         }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _widgets.Clear();
+        }
+        base.Dispose(disposing);
+    }
+
+    private static void SetupLeftAnchor(Il2Cpp.UIWidget widget, Transform target, float gap)
+    {
+        widget.leftAnchor.target = target;
+        widget.leftAnchor.Set(1f, gap);
+    }
+
+    private static void SetupRightAnchor(Il2Cpp.UIWidget widget, Transform target, float gap)
+    {
+        widget.rightAnchor.target = target;
+        widget.rightAnchor.Set(1f, gap);
+    }
+
+    private static void SetupVerticalAnchors(
+        Il2Cpp.UIWidget widget,
+        Transform anchorTarget,
+        float bottomSet, float bottomOffset,
+        float topSet, float topOffset)
+    {
+        widget.bottomAnchor.target = anchorTarget;
+        widget.bottomAnchor.Set(bottomSet, bottomOffset);
+        widget.topAnchor.target = anchorTarget;
+        widget.topAnchor.Set(topSet, topOffset);
+    }
+
+    private static void FinalizeAnchors(Il2Cpp.UIWidget widget)
+    {
+        widget.updateAnchors = Il2Cpp.UIRect.AnchorUpdate.OnEnable;
+        widget.ResetAndUpdateAnchors();
     }
 }

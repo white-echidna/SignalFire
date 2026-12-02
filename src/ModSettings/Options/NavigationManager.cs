@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 using ModSettings.Specs;
 using ModSettings.Ui;
 
@@ -28,12 +26,14 @@ internal sealed class NavigationManager(Il2Cpp.Panel_OptionsMenu options, Theme 
         }
 
         List<string> breadcrumbs = BuildBreadcrumbTitles(pageSpec.Title);
-
         PageView view = CreateView(pageSpec, breadcrumbs);
         _stack.Push(view);
 
-        _options.SetTabActive(view.TabObject);
-        view.OnShow();
+        if (view.TabObject != null)
+        {
+            _options.SetTabActive(view.TabObject);
+            view.OnShow();
+        }
     }
 
     public bool TryPop()
@@ -46,13 +46,22 @@ internal sealed class NavigationManager(Il2Cpp.Panel_OptionsMenu options, Theme 
         Il2Cpp.GameAudioManager.PlayGUIButtonBack();
 
         PageView current = _stack.Pop();
-        current.Destroy(_options);
+
+        if (current.TabObject != null && _options.m_Tabs != null)
+        {
+            _options.m_Tabs.Remove(current.TabObject);
+        }
+
+        current.Dispose();
 
         if (_stack.Count > 0)
         {
             PageView parent = _stack.Peek();
-            _options.SetTabActive(parent.TabObject);
-            parent.OnShow();
+            if (parent.TabObject != null)
+            {
+                _options.SetTabActive(parent.TabObject);
+                parent.OnShow();
+            }
         }
         else
         {
@@ -66,7 +75,14 @@ internal sealed class NavigationManager(Il2Cpp.Panel_OptionsMenu options, Theme 
     {
         while (_stack.Count > 0)
         {
-            _stack.Pop().Destroy(_options);
+            PageView page = _stack.Pop();
+
+            if (page.TabObject != null && _options.m_Tabs != null)
+            {
+                _options.m_Tabs.Remove(page.TabObject);
+            }
+
+            page.Dispose();
         }
     }
 
@@ -98,25 +114,12 @@ internal sealed class NavigationManager(Il2Cpp.Panel_OptionsMenu options, Theme 
 
     private PageView CreateView(PageNode spec, IReadOnlyList<string> breadcrumbs)
     {
-        if (spec is MenuPageSpec menuSpec)
+        return spec switch
         {
-            return new MenuPageView(menuSpec, _options, _theme, breadcrumbs, Push);
-        }
-
-        var placeholderSpec = new MenuPageSpec(
-            Id: spec.Id,
-            Title: spec.Title,
-            Items: new[]
-            {
-                new MenuItemSpec(
-                    Id: "placeholder_item",
-                    Title: "СТРАНИЦА НАСТРОЕК (ШАГ 2.2)",
-                    Description: spec.Description ?? "Здесь появятся контролы настроек на Шаге 2.2."
-                )
-            },
-            Description: spec.Description
-        );
-        return new MenuPageView(placeholderSpec, _options, _theme, breadcrumbs, Push);
+            MenuPageSpec menuSpec => new MenuPageView(menuSpec, _options, _theme, breadcrumbs, Push),
+            SettingsPageSpec settingsSpec => new SettingsPageView(settingsSpec, _options, _theme, breadcrumbs),
+            _ => throw new NotSupportedException($"Unsupported PageNode type: {spec.GetType().Name}")
+        };
     }
 
     private List<string> BuildBreadcrumbTitles(string nextTitle)

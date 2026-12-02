@@ -25,5 +25,7 @@ public sealed record MenuPageSpec(
 public sealed record SettingsPageSpec(
     string Id,
     string Title,
-    string? Description = null
+    string? Description = null,
+    IReadOnlyList<SettingItemSpec>? Items = null,
+    Action? OnConfirm = null
 ) : PageNode(Id, Title, Description);

@@ -1,11 +1,11 @@
-using System;
-
 using MelonLoader;
 using UnityEngine;
 
-namespace ModSettings.Ui;
+using ModSettings.Ui.Styles;
 
 #pragma warning disable IDE0031
+
+namespace ModSettings.Ui.Elements;
 
 internal sealed class BasicMenu : Element
 {
@@ -14,8 +14,12 @@ internal sealed class BasicMenu : Element
     private readonly Il2Cpp.BasicMenu? _menu;
     private readonly BasicMenuStyle _style;
 
-    public BasicMenu(GameObject parent, MonoBehaviour owner, BasicMenuStyle style, int layer)
-        : base(parent, "MenuRoot", layer)
+    public BasicMenu(
+        GameObject parent,
+        MonoBehaviour owner,
+        BasicMenuStyle style,
+        int layer
+    ) : base(parent, "MenuRoot", layer)
     {
         _style = style;
 
@@ -23,6 +27,11 @@ internal sealed class BasicMenu : Element
         {
             Logger.Warning("BasicMenuStyle.Prefab is null.");
             return;
+        }
+
+        if (owner == null)
+        {
+            Logger.Warning("Owner MonoBehaviour is null. Menu may not function correctly.");
         }
 
         _menu = Il2Cpp.BasicMenu.InstantiateMenu(style.Prefab, Root, parent, owner);
@@ -77,13 +86,19 @@ internal sealed class BasicMenu : Element
         }
 
         int index = _menu.GetItemCount();
+
+        string localizedTitle = Il2Cpp.Localization.Get(title) ?? string.Empty;
+        string localizedDesc = description != null
+            ? (Il2Cpp.Localization.Get(description) ?? string.Empty)
+            : string.Empty;
+
         _menu.AddItem(
             id,
             index,
             index,
-            Il2Cpp.Localization.Get(title),
-            description != null ? Il2Cpp.Localization.Get(description) : string.Empty,
-            secondaryText,
+            localizedTitle,
+            localizedDesc,
+            secondaryText ?? string.Empty,
             onClick,
             _style.Colors.Normal,
             _style.Colors.Selected
@@ -104,6 +119,16 @@ internal sealed class BasicMenu : Element
         if (_menu != null)
         {
             _menu.Enable(true);
+            _menu.SetFocused(true);
+            _menu.Refresh();
+        }
+    }
+
+    public void Hide()
+    {
+        if (_menu != null)
+        {
+            _menu.SetFocused(false);
         }
     }
 
@@ -113,5 +138,15 @@ internal sealed class BasicMenu : Element
         {
             _menu.ManualUpdate();
         }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && _menu != null)
+        {
+            _menu.Reset();
+        }
+
+        base.Dispose(disposing);
     }
 }

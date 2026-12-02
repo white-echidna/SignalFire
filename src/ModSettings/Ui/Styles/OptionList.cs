@@ -1,36 +1,100 @@
 using UnityEngine;
 
-namespace ModSettings.Ui;
+using ModSettings.Ui.Styles.Primitives;
 
+namespace ModSettings.Ui.Styles;
+
+/// <summary>
+/// Describes the alpha fade transition of a row highlight.
+/// </summary>
+internal readonly record struct TweenAlphaStyle(
+    float From,
+    float To,
+    float Duration,
+    bool IgnoreTimeScale
+)
+{
+    public static readonly TweenAlphaStyle Default = new(
+        From: 0f,
+        To: 0.1f,
+        Duration: 0.2f,
+        IgnoreTimeScale: true
+    );
+}
+
+/// <summary>
+/// Represents the visual template of an option row.
+/// </summary>
 internal sealed record OptionRowStyle(
-    LabelStyle? Name = null,
-    SpriteStyle? Highlight = null,
-    Vector3 HighlightOffset = default,
-    float ControlCenterX = 474f
+    LabelStyle? Name,
+    SpriteStyle? Highlight,
+    Vector3 HighlightOffset,
+    Vector2 ControlOffset,
+    int HitAreaWidth,
+    int HitAreaHeight,
+    TweenAlphaStyle HighlightFade
 )
 {
-    public static readonly OptionRowStyle Empty = new();
+    /// <summary>
+    /// The default option row style.
+    /// </summary>
+    public static readonly OptionRowStyle Default = new(
+        Name: null,
+        Highlight: null,
+        HighlightOffset: new Vector3(800f, 2f, 0f),
+        ControlOffset: new Vector2(474f, 0f),
+        HitAreaWidth: 634,
+        HitAreaHeight: 33,
+        HighlightFade: TweenAlphaStyle.Default
+    );
 }
 
+/// <summary>
+/// Represents the visual template of an option description.
+/// </summary>
 internal sealed record OptionDescriptionStyle(
-    LabelStyle? Label = null,
-    float OffsetX = 655f
+    LabelStyle? Label,
+    float OffsetX
 )
 {
-    public static readonly OptionDescriptionStyle Empty = new();
+    /// <summary>
+    /// The default option description style.
+    /// </summary>
+    public static readonly OptionDescriptionStyle Default = new(
+        Label: null,
+        OffsetX: 655f
+    );
 }
 
+/// <summary>
+/// Represents the visual template of an option list.
+/// </summary>
 internal sealed record OptionListStyle(
+    AnchorStyle Anchor,
+    Vector3 FirstRowOffset,
     OptionRowStyle Row,
     OptionDescriptionStyle Description,
     ScrollbarStyle Scrollbar,
-    LabelStyle? SectionHeader = null,
-    float RowSpacing = 33f
+    BackgroundStyle Background,
+    LabelStyle? SectionHeader,
+    float RowSpacing,
+    float ViewportHeight,
+    float ClipSoftnessY
 )
 {
-    public static readonly OptionListStyle Empty = new(
-        Row: OptionRowStyle.Empty,
-        Description: OptionDescriptionStyle.Empty,
-        Scrollbar: ScrollbarStyle.Empty
+    /// <summary>
+    /// The default option list style.
+    /// </summary>
+    public static readonly OptionListStyle Default = new(
+        Anchor: AnchorStyle.Default,
+        FirstRowOffset: new Vector3(1f, 0f, 0f),
+        Row: OptionRowStyle.Default,
+        Description: OptionDescriptionStyle.Default,
+        Scrollbar: ScrollbarStyle.Default,
+        Background: BackgroundStyle.Default,
+        SectionHeader: null,
+        RowSpacing: 33f,
+        ViewportHeight: 480f,
+        ClipSoftnessY: 8f
     );
 }
