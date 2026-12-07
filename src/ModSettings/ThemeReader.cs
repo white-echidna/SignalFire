@@ -4,11 +4,8 @@ using UnityEngine;
 using ModSettings.Ui;
 using ModSettings.Ui.Styles;
 using ModSettings.Ui.Styles.Primitives;
-using ModSettings.Ui.Elements;
 
 namespace ModSettings;
-
-#pragma warning disable IDE0031
 
 internal static class ThemeReader
 {
@@ -178,15 +175,15 @@ internal static class ThemeReader
             return BackgroundStyle.Default;
         }
 
-        var layers = new List<BackgroundLayer>(sprites.Length);
+        List<BackgroundLayer> layers = new(sprites.Length);
         for (int i = 0; i < sprites.Length; i++)
         {
             Il2Cpp.UISprite sprite = sprites[i];
             RectAnchorStyle? rectAnchors = RectAnchorStyle.TryFrom(sprite);
 
-            LayerPlacement placement = rectAnchors != null
+            LayerPlacement placement = rectAnchors is not null
                 ? new LayerPlacement.Anchored(rectAnchors)
-                : new LayerPlacement.Fullscreen();
+                : LayerPlacement.Fullscreen();
 
             layers.Add(new BackgroundLayer(
                 Sprite: SpriteStyle.From(sprite),
@@ -203,15 +200,9 @@ internal static class ThemeReader
         Il2Cpp.ConsoleComboBox? sampleCombo
     )
     {
-        GameObject? sourceTab;
-        if (options.m_VisualsTab != null)
-        {
-            sourceTab = options.m_VisualsTab;
-        }
-        else
-        {
-            sourceTab = options.m_DisplayTab;
-        }
+        GameObject? sourceTab = options.m_VisualsTab != null
+            ? options.m_VisualsTab
+            : options.m_DisplayTab;
 
         if (sourceTab == null)
         {
@@ -277,30 +268,23 @@ internal static class ThemeReader
 
         BreadcrumbsStyle defaults = BreadcrumbsStyle.Default;
 
-        int arrowLeft = foundArrow != null && foundArrow.isAnchored
-            ? foundArrow.leftAnchor.absolute
-            : defaults.ArrowLeftOffset;
-        int arrowRight = foundArrow != null && foundArrow.isAnchored
-            ? foundArrow.rightAnchor.absolute
-            : defaults.ArrowRightOffset;
-        int arrowBottom = foundArrow != null && foundArrow.isAnchored
-            ? foundArrow.bottomAnchor.absolute
-            : defaults.ArrowBottomOffset;
-        int arrowTop = foundArrow != null && foundArrow.isAnchored
-            ? foundArrow.topAnchor.absolute
-            : defaults.ArrowTopOffset;
+        BreadcrumbsArrowOffsets arrowOffsets = foundArrow != null
+            ? new BreadcrumbsArrowOffsets(
+                Left: foundArrow.leftAnchor.absolute,
+                Right: foundArrow.rightAnchor.absolute,
+                Bottom: foundArrow.bottomAnchor.absolute,
+                Top: foundArrow.topAnchor.absolute
+            )
+            : defaults.ArrowOffsets;
 
-        int labelLeft = foundLabel != null && foundLabel.isAnchored
+        int labelLeft = foundLabel != null
             ? foundLabel.leftAnchor.absolute
             : defaults.LabelLeftOffset;
 
         return new BreadcrumbsStyle(
             Label: foundLabel != null ? LabelStyle.From(foundLabel) : null,
             Arrow: foundArrow != null ? SpriteStyle.From(foundArrow) : null,
-            ArrowLeftOffset: arrowLeft,
-            ArrowRightOffset: arrowRight,
-            ArrowBottomOffset: arrowBottom,
-            ArrowTopOffset: arrowTop,
+            ArrowOffsets: arrowOffsets,
             LabelLeftOffset: labelLeft
         );
     }
@@ -352,11 +336,14 @@ internal static class ThemeReader
         BackgroundStyle pageBackground = ReadLeafBackground(options, FindLeafTab(options));
 
         int sectionWidth = Mathf.Max(200, (int)(description.OffsetX - SectionHeaderRightMargin));
-        LabelStyle? sectionHeader = (row.Name != null && titleStyle != null)
+        LabelStyle? sectionHeader = (row.Name is not null && titleStyle is not null)
             ? row.Name with
             {
-                Color = titleStyle.Color,
-                Width = sectionWidth,
+                Widget = row.Name.Widget with
+                {
+                    Color = titleStyle.Widget.Color,
+                    Width = sectionWidth
+                },
                 OverflowMethod = Il2Cpp.UILabel.Overflow.ShrinkContent
             }
             : row.Name;
@@ -414,7 +401,7 @@ internal static class ThemeReader
             : options.transform;
 
         Transform tabTransform = leafTab.transform;
-        var layers = new List<BackgroundLayer>(3);
+        List<BackgroundLayer> layers = new(3);
 
         for (int i = 0; i < tabTransform.childCount; i++)
         {
@@ -438,13 +425,13 @@ internal static class ThemeReader
             RectAnchorStyle? rectAnchors = RectAnchorStyle.TryFrom(sprite);
             LayerPlacement placement;
 
-            if (rectAnchors != null)
+            if (rectAnchors is not null)
             {
                 placement = new LayerPlacement.Anchored(rectAnchors);
             }
             else if (name.Contains("vignette") || name.Contains("bg") || name.Contains("background"))
             {
-                placement = new LayerPlacement.Fullscreen();
+                placement = LayerPlacement.Fullscreen();
             }
             else
             {
@@ -489,7 +476,7 @@ internal static class ThemeReader
             ? LabelStyle.From(nameLabel)
             : null;
 
-        if (name == null)
+        if (name is null)
         {
             Logger.Warning("ConsoleComboBox.m_LableName is null.");
         }
@@ -502,7 +489,7 @@ internal static class ThemeReader
             ? SpriteStyle.From(bgSprite)
             : null;
 
-        if (highlight == null)
+        if (highlight is null)
         {
             Logger.Warning("ConsoleComboBox.m_Background UISprite is null.");
         }
@@ -515,30 +502,28 @@ internal static class ThemeReader
             ? (Vector2)(valueLabel.transform.localPosition - nameLabel.transform.localPosition)
             : defaults.ControlOffset;
 
-        int leftArrowWidth = comboBox.ArrowLeft != null
-            ? comboBox.ArrowLeft.Width
-            : DefaultArrowWidth;
+        int leftArrowWidth = comboBox.LeftArrow.Sprite?.Widget.Width ?? DefaultArrowWidth;
+        int rightArrowWidth = comboBox.RightArrow.Sprite?.Widget.Width ?? DefaultArrowWidth;
 
-        int rightArrowWidth = comboBox.ArrowRight != null
-            ? comboBox.ArrowRight.Width
-            : DefaultArrowWidth;
-
-        if (name != null)
+        if (name is not null)
         {
-            float leftArrowEdgeX = controlOffset.x + comboBox.ArrowLeftOffset.x - leftArrowWidth * 0.5f;
+            float leftArrowEdgeX = controlOffset.x + comboBox.LeftArrow.Offset.x - leftArrowWidth * 0.5f;
             int safeWidth = Mathf.Max(100, (int)(leftArrowEdgeX - 8f));
-            int safeHeight = Mathf.Max(name.Height, name.FontSize.Max + 4);
+            int safeHeight = Mathf.Max(name.Widget.Height, name.FontSize.Max + 4);
 
             name = name with
             {
-                Width = safeWidth,
-                Height = safeHeight,
+                Widget = name.Widget with
+                {
+                    Width = safeWidth,
+                    Height = safeHeight
+                },
                 OverflowMethod = Il2Cpp.UILabel.Overflow.ShrinkContent
             };
         }
 
         int calculatedRowWidth = Mathf.RoundToInt(
-            controlOffset.x + comboBox.ArrowRightOffset.x + rightArrowWidth * 0.5f + 8f
+            controlOffset.x + comboBox.RightArrow.Offset.x + rightArrowWidth * 0.5f + 8f
         );
 
         BoxCollider? rowCollider = sample.GetComponent<BoxCollider>();
@@ -563,8 +548,7 @@ internal static class ThemeReader
             Highlight: highlight,
             HighlightOffset: highlightOffset,
             ControlOffset: controlOffset,
-            HitAreaWidth: hitAreaWidth,
-            HitAreaHeight: hitAreaHeight,
+            HitAreaSize: new Vector2Int(hitAreaWidth, hitAreaHeight),
             HighlightFade: highlightFade
         );
     }
@@ -577,7 +561,7 @@ internal static class ThemeReader
             ? LabelStyle.From(options.m_OptionDescriptionLabel)
             : null;
 
-        if (label == null)
+        if (label is null)
         {
             Logger.Warning("Panel_OptionsMenu.m_OptionDescriptionLabel is null.");
         }
@@ -602,7 +586,7 @@ internal static class ThemeReader
             ? LabelStyle.From(comboBox.m_LableValue)
             : null;
 
-        if (value == null)
+        if (value is null)
         {
             Logger.Warning("ConsoleComboBox.m_LableValue is null.");
         }
@@ -623,12 +607,12 @@ internal static class ThemeReader
             ? SpriteStyle.From(rightSprite)
             : null;
 
-        if (arrowLeft == null)
+        if (arrowLeft is null)
         {
             Logger.Warning("ConsoleComboBox.m_ButtonDecrease UISprite is null.");
         }
 
-        if (arrowRight == null)
+        if (arrowRight is null)
         {
             Logger.Warning("ConsoleComboBox.m_ButtonIncrease UISprite is null.");
         }
@@ -647,9 +631,15 @@ internal static class ThemeReader
             ? ButtonColorStyle.From(buttonColorSource)
             : defaults.ArrowButtonColors;
 
-        BoxCollider? arrowCollider = comboBox.m_ButtonDecrease != null
-            ? comboBox.m_ButtonDecrease.GetComponent<BoxCollider>()
-            : null;
+        BoxCollider? arrowCollider = null;
+        if (comboBox.m_ButtonDecrease != null)
+        {
+            arrowCollider = comboBox.m_ButtonDecrease.GetComponent<BoxCollider>();
+        }
+        if (arrowCollider == null && comboBox.m_ButtonIncrease != null)
+        {
+            arrowCollider = comboBox.m_ButtonIncrease.GetComponent<BoxCollider>();
+        }
 
         Vector2 arrowColliderSize = (arrowCollider != null && arrowCollider.size.x > 0f)
             ? new Vector2(arrowCollider.size.x, arrowCollider.size.y)
@@ -659,52 +649,79 @@ internal static class ThemeReader
             ? comboBox.m_LableValue.transform.localPosition
             : Vector3.zero;
 
-        Vector2 arrowLeftOffset = defaults.ArrowLeftOffset;
-        if (leftSprite != null)
-        {
-            Vector3 leftLocalPos = comboBox.transform.InverseTransformPoint(leftSprite.transform.position);
-            arrowLeftOffset = (Vector2)(leftLocalPos - valuePos);
-        }
-        else if (comboBox.m_ButtonDecrease != null)
-        {
-            arrowLeftOffset = (Vector2)(comboBox.m_ButtonDecrease.transform.localPosition - valuePos);
-        }
+        Transform? leftButtonTransform = comboBox.m_ButtonDecrease != null
+            ? comboBox.m_ButtonDecrease.transform
+            : null;
 
-        Vector2 arrowRightOffset = defaults.ArrowRightOffset;
-        if (rightSprite != null)
-        {
-            Vector3 rightLocalPos = comboBox.transform.InverseTransformPoint(rightSprite.transform.position);
-            arrowRightOffset = (Vector2)(rightLocalPos - valuePos);
-        }
-        else if (comboBox.m_ButtonIncrease != null)
-        {
-            arrowRightOffset = (Vector2)(comboBox.m_ButtonIncrease.transform.localPosition - valuePos);
-        }
+        Transform? rightButtonTransform = comboBox.m_ButtonIncrease != null
+            ? comboBox.m_ButtonIncrease.transform
+            : null;
 
-        if (value != null)
+        Vector2 arrowLeftOffset = ReadArrowOffset(
+            comboBox.transform,
+            leftButtonTransform,
+            leftSprite,
+            valuePos,
+            defaults.LeftArrow.Offset
+        );
+
+        Vector2 arrowRightOffset = ReadArrowOffset(
+            comboBox.transform,
+            rightButtonTransform,
+            rightSprite,
+            valuePos,
+            defaults.RightArrow.Offset
+        );
+
+        if (value is not null)
         {
-            int arrowWidth = arrowLeft != null ? arrowLeft.Width : DefaultArrowWidth;
+            int arrowWidth = arrowLeft?.Widget.Width
+                          ?? arrowRight?.Widget.Width
+                          ?? DefaultArrowWidth;
             float arrowSpan = Mathf.Abs(arrowRightOffset.x - arrowLeftOffset.x);
             int safeWidth = Mathf.Max(60, (int)(arrowSpan - arrowWidth * 1.5f));
-            int safeHeight = Mathf.Max(value.Height, value.FontSize.Max + 4);
+            int safeHeight = Mathf.Max(value.Widget.Height, value.FontSize.Max + 4);
 
             value = value with
             {
-                Width = safeWidth,
-                Height = safeHeight,
+                Widget = value.Widget with
+                {
+                    Width = safeWidth,
+                    Height = safeHeight
+                },
                 OverflowMethod = Il2Cpp.UILabel.Overflow.ShrinkContent
             };
         }
 
         return new ComboBoxStyle(
             Value: value,
-            ArrowLeft: arrowLeft,
-            ArrowRight: arrowRight,
+            LeftArrow: new ComboBoxArrowStyle(arrowLeft, arrowLeftOffset),
+            RightArrow: new ComboBoxArrowStyle(arrowRight, arrowRightOffset),
             ArrowButtonColors: arrowButtonColors,
-            ArrowColliderSize: arrowColliderSize,
-            ArrowLeftOffset: arrowLeftOffset,
-            ArrowRightOffset: arrowRightOffset
+            ArrowColliderSize: arrowColliderSize
         );
+    }
+
+    private static Vector2 ReadArrowOffset(
+        Transform comboTransform,
+        Transform? buttonTransform,
+        Il2Cpp.UISprite? sprite,
+        Vector3 valuePos,
+        Vector2 fallback
+    )
+    {
+        if (sprite != null)
+        {
+            Vector3 localPos = comboTransform.InverseTransformPoint(sprite.transform.position);
+            return (Vector2)(localPos - valuePos);
+        }
+
+        if (buttonTransform != null)
+        {
+            return (Vector2)(buttonTransform.localPosition - valuePos);
+        }
+
+        return fallback;
     }
 
     private static SliderStyle ReadSlider(Il2Cpp.ConsoleSlider? slider, Vector2 rowControlOffset)

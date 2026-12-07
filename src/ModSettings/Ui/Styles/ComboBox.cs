@@ -5,16 +5,22 @@ using ModSettings.Ui.Styles.Primitives;
 namespace ModSettings.Ui.Styles;
 
 /// <summary>
+/// Describes a single arrow button (sprite and position offset) of a combo box.
+/// </summary>
+internal readonly record struct ComboBoxArrowStyle(
+    SpriteStyle? Sprite,
+    Vector2 Offset
+);
+
+/// <summary>
 /// Describes the visual template of a combo box.
 /// </summary>
 internal sealed record ComboBoxStyle(
     LabelStyle? Value,
-    SpriteStyle? ArrowLeft,
-    SpriteStyle? ArrowRight,
+    ComboBoxArrowStyle LeftArrow,
+    ComboBoxArrowStyle RightArrow,
     ButtonColorStyle ArrowButtonColors,
-    Vector2 ArrowColliderSize,
-    Vector2 ArrowLeftOffset,
-    Vector2 ArrowRightOffset
+    Vector2 ArrowColliderSize
 )
 {
     /// <summary>
@@ -22,11 +28,15 @@ internal sealed record ComboBoxStyle(
     /// </summary>
     public static readonly ComboBoxStyle Default = new(
         Value: null,
-        ArrowLeft: null,
-        ArrowRight: null,
-        ArrowButtonColors: ButtonColorStyle.Default,
-        ArrowColliderSize: new Vector2(40f, 40f),
-        ArrowLeftOffset: new Vector2(-120f, 0f),
-        ArrowRightOffset: new Vector2(120f, 0f)
+        LeftArrow: new ComboBoxArrowStyle(null, new Vector2(-120f, 0f)),
+        RightArrow: new ComboBoxArrowStyle(null, new Vector2(120f, 0f)),
+        ArrowButtonColors: new ButtonColorStyle(
+            Default: new Color(1f, 1f, 1f, 0.7f),
+            Hover: Color.white,
+            Pressed: new Color(0.8f, 0.8f, 0.8f, 1f),
+            Disabled: new Color(0.5f, 0.5f, 0.5f, 0.4f),
+            Duration: 0.1f
+        ),
+        ArrowColliderSize: new Vector2(40f, 40f)
     );
 }

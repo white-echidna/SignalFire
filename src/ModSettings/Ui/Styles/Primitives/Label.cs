@@ -24,10 +24,10 @@ internal readonly record struct FontSizeConfig(
     /// Creates a font size configuration snapshot from an existing NGUI label.
     /// </summary>
     public static FontSizeConfig From(Il2Cpp.UILabel source) => new(
-        source.mFontSize,
-        source.mFontSizeCyrillicOverride,
-        source.mFontSizeAsianOverride,
-        source.mFontSizeInuktitutOverride
+        Default: source.mFontSize,
+        Cyrillic: source.mFontSizeCyrillicOverride,
+        Asian: source.mFontSizeAsianOverride,
+        Inuktitut: source.mFontSizeInuktitutOverride
     );
 
     /// <summary>
@@ -43,46 +43,71 @@ internal readonly record struct FontSizeConfig(
 }
 
 /// <summary>
+/// Represents the shadow or outline effect configuration of an NGUI <see cref="Il2Cpp.UILabel"/>.
+/// </summary>
+internal readonly record struct LabelEffectStyle(
+    // What effect is used by the label.
+    Il2Cpp.UILabel.Effect Style,
+    // Color used by the effect.
+    Color Color,
+    // Effect distance in pixels.
+    Vector2 Distance
+)
+{
+    public static readonly LabelEffectStyle None = new(
+        Style: Il2Cpp.UILabel.Effect.None,
+        Color: Color.black,
+        Distance: Vector2.one
+    );
+
+    public static LabelEffectStyle From(Il2Cpp.UILabel source) => new(
+        Style: source.effectStyle,
+        Color: source.effectColor,
+        Distance: source.effectDistance
+    );
+
+    public void ApplyTo(Il2Cpp.UILabel target)
+    {
+        target.effectStyle = Style;
+        target.effectColor = Color;
+        target.effectDistance = Distance;
+    }
+}
+
+/// <summary>
 /// Represents the visual template of an NGUI <see cref="Il2Cpp.UILabel"/>.
 /// </summary>
 internal sealed record LabelStyle(
-    int Width,
-    int Height,
-    int Depth,
-    Color Color,
-    Il2Cpp.UIWidget.Pivot Pivot,
+    WidgetStyle Widget,
 
     Il2Cpp.UIFont? Font,
     FontSizeConfig FontSize,
-    Vector2Int Spacing,
     FontStyle FontStyle,
+    // Additional spacing between characters when printing text.
+    Vector2Int Spacing,
+    // Text alignment option.
     Il2Cpp.NGUIText.Alignment Alignment,
-    Il2Cpp.UILabel.Effect EffectStyle,
-    Color EffectColor,
-    Vector2 EffectDistance,
+    LabelEffectStyle Effect,
+    // Controls the label's behaviour when its content doesn't fit the bounds.
     Il2Cpp.UILabel.Overflow OverflowMethod,
+    // Whether the label will keep its content crisp even when shrunk.
     Il2Cpp.UILabel.Crispness KeepCrispWhenShrunk,
+    // The max number of lines to be displayed for the label.
     int MaxLineCount
-) : WidgetStyle(Width, Height, Depth, Color, Pivot)
+)
 {
     /// <summary>
     /// Creates a label style snapshot from an existing NGUI label.
     /// </summary>
     public static LabelStyle From(Il2Cpp.UILabel source) => new(
-        Width: source.width,
-        Height: source.height,
-        Depth: source.depth,
-        Color: source.color,
-        Pivot: source.pivot,
+        Widget: WidgetStyle.From(source),
 
         Font: source.bitmapFont,
         FontSize: FontSizeConfig.From(source),
-        Spacing: new Vector2Int(source.spacingX, source.spacingY),
         FontStyle: source.fontStyle,
+        Spacing: new Vector2Int(source.spacingX, source.spacingY),
         Alignment: source.alignment,
-        EffectStyle: source.effectStyle,
-        EffectColor: source.effectColor,
-        EffectDistance: source.effectDistance,
+        Effect: LabelEffectStyle.From(source),
         OverflowMethod: source.overflowMethod,
         KeepCrispWhenShrunk: source.keepCrispWhenShrunk,
         MaxLineCount: source.maxLineCount
@@ -99,13 +124,11 @@ internal sealed record LabelStyle(
         target.spacingY = Spacing.y;
         target.fontStyle = FontStyle;
         target.alignment = Alignment;
-        target.effectStyle = EffectStyle;
-        target.effectColor = EffectColor;
-        target.effectDistance = EffectDistance;
+        Effect.ApplyTo(target);
         target.overflowMethod = OverflowMethod;
         target.keepCrispWhenShrunk = KeepCrispWhenShrunk;
         target.maxLineCount = MaxLineCount;
 
-        base.ApplyTo(target);
+        Widget.ApplyTo(target);
     }
 }

@@ -1,205 +1,158 @@
 using UnityEngine;
 
 using ModSettings.Ui.Styles;
-
-#pragma warning disable IDE0031
+using ModSettings.Ui.Styles.Primitives;
 
 namespace ModSettings.Ui.Elements;
 
 internal abstract class OptionRow : Element
 {
-    public Il2Cpp.UILabel NameLabel { get; }
-    public GameObject? HighlightObject { get; }
-    public string? Description { get; }
-    protected GameObject ControlSlot { get; }
-
-    private readonly Il2Cpp.UISprite? _highlightSprite;
-    private readonly TweenAlphaStyle _highlightFade;
+    private readonly Control _control;
+    private readonly Highlight? _highlight;
 
     protected OptionRow(
+        GameObject root,
+        GameObject controlSlot,
+        Control control,
+        string title,
+        OptionRowStyle rowStyle,
+        LabelStyle nameStyle
+    ) : base(root)
+    {
+        _control = control;
+
+        _highlight = Highlight.TryCreate(
+            Root,
+            rowStyle.Highlight,
+            rowStyle.HighlightOffset,
+            rowStyle.HighlightFade,
+            Layer
+        );
+
+        CreateHitArea(rowStyle.HitAreaSize);
+        CreateLabel(title, nameStyle);
+
+        controlSlot.transform.SetAsLastSibling();
+    }
+
+    public static OptionRow<TControl>? TryCreate<TControl>(
         GameObject parent,
         string name,
         string title,
-        string? description,
         OptionRowStyle rowStyle,
-        int layer
-    ) : base(parent, name, layer)
+        Func<GameObject, TControl?> controlFactory,
+        int? layer = null
+    ) where TControl : Control
     {
-        Description = description;
-        _highlightFade = rowStyle.HighlightFade;
+        ArgumentNullException.ThrowIfNull(rowStyle);
+        ArgumentNullException.ThrowIfNull(controlFactory);
 
-        if (rowStyle.Highlight != null)
+        if (rowStyle.Name is null)
         {
-            GameObject backgroundObject = CreateChild(Root, "Highlight", layer);
-            _highlightSprite = backgroundObject.AddComponent<Il2Cpp.UISprite>();
-            rowStyle.Highlight.ApplyTo(_highlightSprite);
-            _highlightSprite.alpha = _highlightFade.From;
-            backgroundObject.transform.localPosition = rowStyle.HighlightOffset;
-            backgroundObject.SetActive(false);
-            HighlightObject = backgroundObject;
+            return null;
         }
 
-        GameObject hitArea = CreateChild(Root, "HitArea", layer);
-        Il2Cpp.UIWidget hitWidget = hitArea.AddComponent<Il2Cpp.UIWidget>();
-        hitWidget.depth = -100;
-        hitWidget.rawPivot = Il2Cpp.UIWidget.Pivot.Left;
-        hitWidget.width = rowStyle.HitAreaWidth;
-        hitWidget.height = rowStyle.HitAreaHeight;
-
-        BoxCollider collider = hitArea.AddComponent<BoxCollider>();
-        collider.center = new Vector3(hitWidget.width * 0.5f, 0f, 0f);
-        collider.size = new Vector3(hitWidget.width, hitWidget.height, 0f);
-
-        GameObject labelObject = CreateChild(Root, "Label", layer);
-        NameLabel = labelObject.AddComponent<Il2Cpp.UILabel>();
-        rowStyle.Name?.ApplyTo(NameLabel);
-        NameLabel.transform.localPosition = Vector3.zero;
-
-        string localizedTitle = Il2Cpp.Localization.Get(title);
-        NameLabel.text = localizedTitle ?? string.Empty;
-
-        ControlSlot = CreateChild(Root, "ControlSlot", layer);
-        ControlSlot.transform.localPosition = new Vector3(
+        GameObject root = CreateChild(parent, name, layer);
+        GameObject controlSlot = CreateChild(root, "ControlSlot", root.layer);
+        controlSlot.transform.localPosition = new Vector3(
             rowStyle.ControlOffset.x,
             rowStyle.ControlOffset.y,
             0f
+        );
+
+        TControl? control = controlFactory(controlSlot);
+        if (control is null)
+        {
+            Il2Cpp.NGUITools.Destroy(root);
+            return null;
+        }
+
+        return new OptionRow<TControl>(
+            root,
+            controlSlot,
+            control,
+            title,
+            rowStyle,
+            rowStyle.Name
         );
     }
 
     public void SetHighlighted(bool highlighted, bool instant = false)
     {
-        if (HighlightObject == null || _highlightSprite == null)
+        if (IsDisposed)
         {
             return;
         }
 
-        if (!highlighted)
-        {
-            Il2Cpp.TweenAlpha? activeTween = HighlightObject.GetComponent<Il2Cpp.TweenAlpha>();
-            if (activeTween != null)
-            {
-                activeTween.enabled = false;
-            }
-            _highlightSprite.alpha = _highlightFade.From;
-            HighlightObject.SetActive(false);
-            return;
-        }
-
-        HighlightObject.SetActive(true);
-        _highlightSprite.alpha = _highlightFade.From;
-
-        if (instant || _highlightFade.Duration <= 0f)
-        {
-            _highlightSprite.alpha = _highlightFade.To;
-            return;
-        }
-
-        Il2Cpp.TweenAlpha tween = Il2Cpp.TweenAlpha.Begin(
-            HighlightObject,
-            _highlightFade.Duration,
-            _highlightFade.To
-        );
-
-        if (tween != null)
-        {
-            tween.ignoreTimeScale = _highlightFade.IgnoreTimeScale;
-        }
+        _highlight?.SetHighlighted(highlighted, instant);
     }
 
-    public virtual void HandleHorizontalInput(int rawDir, float deltaTime) { }
-    public virtual void ResetInput() { }
-
-    public static OptionRow<ComboBox> From(
-        GameObject parent,
-        string id,
-        string title,
-        string? description,
-        OptionRowStyle rowStyle,
-        ComboBoxStyle comboBoxStyle,
-        MenuRepeatTiming repeatTiming,
-        int layer
-    )
+    public void HandleInput(int rawDir, float deltaTime)
     {
-        return new OptionRow<ComboBox>(
-            parent,
-            $"Row_{id}",
-            title,
-            description,
-            rowStyle,
-            layer,
-            slot => new ComboBox(slot, comboBoxStyle, repeatTiming, layer),
-            (comboBox, dir, dt) => comboBox.HandleHorizontalInput(dir, dt),
-            comboBox => comboBox.ResetInput()
-        );
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _control.HandleInput(rawDir, deltaTime);
     }
 
-    public static OptionRow<Slider> From(
-        GameObject parent,
-        string id,
-        string title,
-        string? description,
-        OptionRowStyle rowStyle,
-        SliderStyle sliderStyle,
-        SliderRepeatTiming repeatTiming,
-        int layer
-    )
+    public void ResetInput()
     {
-        return new OptionRow<Slider>(
-            parent,
-            $"Row_{id}",
-            title,
-            description,
-            rowStyle,
-            layer,
-            slot => new Slider(slot, sliderStyle, repeatTiming, layer),
-            (slider, dir, dt) => slider.HandleHorizontalInput(dir, dt),
-            slider => slider.ResetInput()
-        );
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _control.ResetInput();
+    }
+
+    protected override void OnDispose()
+    {
+        _highlight?.Dispose();
+        _control.Dispose();
+    }
+
+    private void CreateHitArea(Vector2Int size)
+    {
+        GameObject hitArea = CreateChild("HitArea");
+        Il2Cpp.UIWidget hitWidget = hitArea.AddComponent<Il2Cpp.UIWidget>();
+
+        // Low depth ensures the row hover collider stays behind interactive control colliders.
+        hitWidget.depth = -100;
+        hitWidget.rawPivot = Il2Cpp.UIWidget.Pivot.Left;
+        hitWidget.SetDimensions(size.x, size.y);
+
+        BoxCollider collider = hitArea.AddComponent<BoxCollider>();
+        collider.center = new Vector3(size.x * 0.5f, 0f, 0f);
+        collider.size = new Vector3(size.x, size.y, 0f);
+    }
+
+    private void CreateLabel(string title, LabelStyle nameStyle)
+    {
+        GameObject labelObject = CreateChild("Label");
+        Il2Cpp.UILabel label = labelObject.AddComponent<Il2Cpp.UILabel>();
+
+        nameStyle.ApplyTo(label);
+        label.transform.localPosition = Vector3.zero;
+        label.text = title ?? string.Empty;
     }
 }
 
 internal sealed class OptionRow<TControl> : OptionRow
-    where TControl : Element
+    where TControl : Control
 {
-    private readonly Action<TControl, int, float>? _onHorizontalInput;
-    private readonly Action<TControl>? _onResetInput;
-
     public TControl Control { get; }
 
     internal OptionRow(
-        GameObject parent,
-        string name,
+        GameObject root,
+        GameObject controlSlot,
+        TControl control,
         string title,
-        string? description,
         OptionRowStyle rowStyle,
-        int layer,
-        Func<GameObject, TControl> controlFactory,
-        Action<TControl, int, float>? onHorizontalInput = null,
-        Action<TControl>? onResetInput = null
-    ) : base(parent, name, title, description, rowStyle, layer)
+        LabelStyle nameStyle
+    ) : base(root, controlSlot, control, title, rowStyle, nameStyle)
     {
-        Control = controlFactory(ControlSlot);
-        _onHorizontalInput = onHorizontalInput;
-        _onResetInput = onResetInput;
-    }
-
-    public override void HandleHorizontalInput(int rawDir, float deltaTime)
-    {
-        _onHorizontalInput?.Invoke(Control, rawDir, deltaTime);
-    }
-
-    public override void ResetInput()
-    {
-        _onResetInput?.Invoke(Control);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            Control?.Dispose();
-        }
-
-        base.Dispose(disposing);
+        Control = control;
     }
 }

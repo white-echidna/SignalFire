@@ -14,6 +14,10 @@ insert_final_newline = true
 indent_style = space
 indent_size = 4
 
+dotnet_diagnostic.IDE0031.severity = none
+dotnet_diagnostic.IDE0029.severity = none
+dotnet_diagnostic.IDE0016.severity = none
+
 [{*.slnx,*.csproj}]
 indent_style = space
 indent_size = 2

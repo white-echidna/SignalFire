@@ -1,155 +1,127 @@
 using MelonLoader;
 using UnityEngine;
 
+using ModSettings.Ui.Models;
 using ModSettings.Ui.Styles;
-
-#pragma warning disable IDE0031
 
 namespace ModSettings.Ui.Elements;
 
-internal sealed class Slider : Element
+internal sealed class Slider : Control<float>
 {
-    private static readonly MelonLogger.Instance Logger = new(nameof(Slider));
+    // TODO: Consider routing through a single shared mod logger.
+    private static readonly MelonLogger.Instance Logger = new($"ModSettings.{nameof(Slider)}");
 
-    private readonly Il2Cpp.UISlider? _uiSlider;
+    private readonly SliderModel _model;
+    private readonly Il2Cpp.UISlider _slider;
     private readonly Il2Cpp.UILabel? _valueLabel;
-    private readonly SliderInputRepeater _repeater;
-    private readonly int _defaultSteps;
 
-    private float _min = 0f;
-    private float _max = 1f;
-    private string _format = "{0:F1}";
-    private Func<float, string>? _formatter;
-    private float _lastNotifiedValue;
     private bool _suppressEvents;
 
-    public float Value => Mathf.Lerp(_min, _max, _uiSlider != null ? _uiSlider.value : 0f);
-    public event Action<float>? OnChanged;
-
-    public Slider(GameObject parent, SliderStyle style, SliderRepeatTiming repeatTiming, int layer)
-        : base(parent, "Slider", layer)
+    private Slider(
+        GameObject root,
+        SliderModel model,
+        Il2Cpp.UISlider slider,
+        Il2Cpp.UILabel? valueLabel,
+        SliderRepeatTiming repeatTiming
+    ) : base(root, model, new SliderInputRepeater(repeatTiming))
     {
-        _repeater = new SliderInputRepeater(repeatTiming);
-        _defaultSteps = Math.Max(2, style.DefaultSteps);
+        _model = model;
+        _slider = slider;
+        _valueLabel = valueLabel;
 
-        Root.transform.localPosition = new Vector3(style.SlotOffset.x, style.SlotOffset.y, 0f);
+        _slider.numberOfSteps = _model.Steps;
+        Il2Cpp.EventDelegate.Set(_slider.onChange, new Action(HandleSliderChange));
+
+        _model.OnChanged += OnModelChanged;
+        SyncView();
+    }
+
+    public static Slider? TryCreate(
+        GameObject parent,
+        SliderOptions options,
+        SliderStyle style,
+        SliderRepeatTiming repeatTiming,
+        int? layer = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(style);
 
         if (style.Prefab == null)
         {
-            Logger.Warning("SliderStyle.Prefab is null.");
-            return;
+            return null;
         }
 
-        GameObject spawned = Il2Cpp.NGUITools.AddChild(Root, style.Prefab);
-        SetLayerRecursive(spawned, layer);
+        GameObject root = CreateChild(parent, "Slider", layer);
+        root.transform.localPosition = new Vector3(style.SlotOffset.x, style.SlotOffset.y, 0f);
 
-        _uiSlider = spawned.GetComponentInChildren<Il2Cpp.UISlider>(true);
-        _valueLabel = spawned.GetComponentInChildren<Il2Cpp.UILabel>(true);
+        GameObject spawned = Il2Cpp.NGUITools.AddChild(root, style.Prefab);
+        SetLayerRecursive(spawned, root.layer);
 
-        if (_uiSlider != null)
+        Il2Cpp.UISlider? slider = spawned.GetComponentInChildren<Il2Cpp.UISlider>(true);
+        if (slider == null)
         {
-            Il2Cpp.EventDelegate.Set(_uiSlider.onChange, new Action(HandleSliderChange));
+            Logger.Warning("SliderStyle.Prefab does not contain a UISlider component.");
+            Il2Cpp.NGUITools.Destroy(root);
+            return null;
         }
+
+        Il2Cpp.UILabel? valueLabel = spawned.GetComponentInChildren<Il2Cpp.UILabel>(true);
+        SliderModel model = new(options, style.DefaultSteps);
+
+        return new Slider(
+            root,
+            model,
+            slider,
+            valueLabel,
+            repeatTiming
+        );
     }
 
-    public void Configure(
-        float min,
-        float max,
-        float initialValue,
-        int steps = 0,
-        string format = "{0:F1}",
-        Func<float, string>? formatter = null
-    )
+    protected override void OnControlDispose()
     {
-        _min = min;
-        _max = max;
-        _format = format;
-        _formatter = formatter;
-
-        if (_uiSlider == null)
+        if (_slider != null && _slider.onChange != null)
         {
-            return;
-        }
-
-        _suppressEvents = true;
-        _uiSlider.numberOfSteps = steps;
-        _uiSlider.value = Mathf.Approximately(_max, _min)
-            ? 0f
-            : Mathf.Clamp01((initialValue - _min) / (_max - _min));
-        _lastNotifiedValue = Value;
-        _suppressEvents = false;
-
-        RefreshLabel();
-    }
-
-    public void HandleHorizontalInput(int rawDir, float deltaTime)
-    {
-        int step = _repeater.Poll(rawDir, deltaTime);
-        if (step != 0)
-        {
-            Step(step);
+            _slider.onChange.Clear();
         }
     }
 
-    public void ResetInput()
-    {
-        _repeater.Reset();
-    }
-
-    public void Step(int delta)
-    {
-        if (_uiSlider == null || delta == 0)
-        {
-            return;
-        }
-
-        float stepSize = _uiSlider.numberOfSteps > 1
-            ? 1f / (_uiSlider.numberOfSteps - 1)
-            : 1f / (_defaultSteps - 1);
-
-        float next = Mathf.Clamp01(_uiSlider.value + delta * stepSize);
-        if (!Mathf.Approximately(next, _uiSlider.value))
-        {
-            _uiSlider.value = next;
-        }
-    }
+    private void OnModelChanged(float _) => SyncView();
 
     private void HandleSliderChange()
     {
-        float current = Value;
-        RefreshLabel();
-
-        if (!_suppressEvents && !Mathf.Approximately(current, _lastNotifiedValue))
+        if (_suppressEvents || IsDisposed || _slider == null)
         {
-            _lastNotifiedValue = current;
-            OnChanged?.Invoke(current);
+            return;
         }
+
+        _model.SetNormalized(_slider.value);
     }
 
-    private void RefreshLabel()
+    private void SyncView()
     {
-        if (_valueLabel != null)
+        if (IsDisposed || _slider == null)
         {
-            _valueLabel.text = _formatter != null
-                ? _formatter(Value)
-                : string.Format(_format, Value);
+            return;
         }
-    }
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
+        float normalized = _model.NormalizedValue;
+        if (!Mathf.Approximately(_slider.value, normalized))
         {
-            OnChanged = null;
-            _formatter = null;
-            _repeater.Reset();
-
-            if (_uiSlider != null && _uiSlider.onChange != null)
+            _suppressEvents = true;
+            try
             {
-                _uiSlider.onChange.Clear();
+                _slider.value = normalized;
+            }
+            finally
+            {
+                _suppressEvents = false;
             }
         }
 
-        base.Dispose(disposing);
+        if (_valueLabel != null)
+        {
+            _valueLabel.text = _model.FormattedValue;
+        }
     }
 }

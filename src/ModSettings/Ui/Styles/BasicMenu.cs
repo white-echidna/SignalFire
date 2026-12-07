@@ -44,12 +44,25 @@ internal sealed record BasicMenuStyle(
     );
 
     /// <summary>
-    /// Creates a basic menu style from a basic menu component.
+    /// Creates a basic menu style from a prefab and an optional basic menu component.
     /// </summary>
-    public static BasicMenuStyle From(GameObject? prefab, Il2Cpp.BasicMenu? component) => new(
-        Prefab: prefab,
-        Colors: component != null
-            ? MenuItemPalette.From(component)
-            : MenuItemPalette.Default
-    );
+    public static BasicMenuStyle From(GameObject? prefab, Il2Cpp.BasicMenu? component = null)
+    {
+        Il2Cpp.BasicMenu? colorSource = null;
+        if (component != null)
+        {
+            colorSource = component;
+        }
+        if (colorSource == null && prefab != null)
+        {
+            colorSource = prefab.GetComponent<Il2Cpp.BasicMenu>();
+        }
+
+        return new BasicMenuStyle(
+            Prefab: prefab,
+            Colors: colorSource != null
+                ? MenuItemPalette.From(colorSource)
+                : MenuItemPalette.Default
+        );
+    }
 }

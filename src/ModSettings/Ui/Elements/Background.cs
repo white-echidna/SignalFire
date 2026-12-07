@@ -6,60 +6,62 @@ namespace ModSettings.Ui.Elements;
 
 internal sealed class Background : Element
 {
-    private readonly List<Il2Cpp.UISprite> _sprites = [];
+    private readonly List<Il2Cpp.UISprite> _anchoredSprites = [];
 
     public Background(
         GameObject parent,
         GameObject anchorTarget,
         BackgroundStyle style,
-        int layer
+        int? layer = null
     ) : base(parent, "Background", layer)
     {
-        for (int i = 0; i < style.Layers.Count; i++)
+        ArgumentNullException.ThrowIfNull(style);
+
+        if (anchorTarget == null)
         {
-            BackgroundLayer layerSpec = style.Layers[i];
-            GameObject layerObj = CreateChild(Root, $"Layer_{i}", layer);
-            Il2Cpp.UISprite sprite = layerObj.AddComponent<Il2Cpp.UISprite>();
-
-            layerSpec.Sprite.ApplyTo(sprite);
-            layerObj.transform.localScale = layerSpec.LocalScale;
-
-            switch (layerSpec.Placement)
-            {
-                case LayerPlacement.Fullscreen fullscreen:
-                    AnchorFill(sprite, anchorTarget, fullscreen.Bleed);
-                    break;
-
-                case LayerPlacement.Anchored anchored:
-                    anchored.Anchors.ApplyTo(sprite, anchorTarget.transform);
-                    break;
-
-                case LayerPlacement.Direct direct:
-                    layerObj.transform.localPosition = direct.LocalPosition;
-                    break;
-            }
-
-            _sprites.Add(sprite);
+            throw new ArgumentNullException(nameof(anchorTarget));
         }
+
+        CreateBackground(anchorTarget, style);
     }
 
     public void Refresh()
     {
-        for (int i = 0; i < _sprites.Count; i++)
+        for (int i = 0; i < _anchoredSprites.Count; i++)
         {
-            if (_sprites[i] != null && _sprites[i].isAnchored)
+            Il2Cpp.UISprite sprite = _anchoredSprites[i];
+            if (sprite != null && sprite.isAnchored)
             {
-                _sprites[i].ResetAndUpdateAnchors();
+                sprite.ResetAndUpdateAnchors();
             }
         }
     }
 
-    protected override void Dispose(bool disposing)
+    protected override void OnDispose()
     {
-        if (disposing)
+        _anchoredSprites.Clear();
+    }
+
+    private void CreateBackground(
+        GameObject anchorTarget,
+        BackgroundStyle style
+    )
+    {
+        for (int i = 0; i < style.Layers.Count; i++)
         {
-            _sprites.Clear();
+            BackgroundLayer layerSpec = style.Layers[i];
+            GameObject layer = CreateChild($"Layer_{i}");
+
+            Il2Cpp.UISprite sprite = layer.AddComponent<Il2Cpp.UISprite>();
+
+            layerSpec.Sprite.ApplyTo(sprite);
+            layer.transform.localScale = layerSpec.LocalScale;
+            layerSpec.Placement.ApplyTo(sprite, anchorTarget.transform);
+
+            if (sprite.isAnchored)
+            {
+                _anchoredSprites.Add(sprite);
+            }
         }
-        base.Dispose(disposing);
     }
 }

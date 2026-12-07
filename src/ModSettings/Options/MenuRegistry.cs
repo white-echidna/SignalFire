@@ -4,24 +4,24 @@ namespace ModSettings.Options;
 
 public static class MenuRegistry
 {
-    private static readonly object _lock = new();
-    private static readonly List<RegisteredModEntry> Entries = [];
-
     public const string RootPageId = "mods_root";
 
-    private const string RootTitle = "ГРАФИКА";
-    private const string RootDescription = "Settings for installed modifications.";
+    internal const string RootTitle = "ГРАФИКА";
+    internal const string RootDescription = "Settings for installed modifications.";
 
-    internal sealed record RegisteredModEntry(PageNode RootPage, string? Version);
+    private sealed record RegisteredModEntry(PageSpec RootPage, string? Version);
 
-    public static void Register(PageNode rootPage, string? version = null)
+    private static readonly object _lock = new();
+    private static readonly List<RegisteredModEntry> _entries = [];
+
+    public static void Register(PageSpec rootPage, string? version = null)
     {
         ArgumentNullException.ThrowIfNull(rootPage);
 
         lock (_lock)
         {
-            Entries.RemoveAll(e => e.RootPage.Id == rootPage.Id);
-            Entries.Add(new RegisteredModEntry(rootPage, version));
+            _entries.RemoveAll(e => e.RootPage.Id == rootPage.Id);
+            _entries.Add(new RegisteredModEntry(rootPage, version));
         }
     }
 
@@ -29,36 +29,36 @@ public static class MenuRegistry
     {
         lock (_lock)
         {
-            return Entries.Count > 0;
+            return _entries.Count > 0;
         }
     }
 
-    internal static MenuPageSpec BuildRootSpec()
+    internal static NavigationPageSpec BuildRootSpec()
     {
-        var items = new List<MenuItemSpec>();
+        List<MenuItemSpec> items;
 
         lock (_lock)
         {
-            var snapshot = new List<RegisteredModEntry>(Entries);
+            items = [with(_entries.Count)];
 
-            for (int i = 0; i < snapshot.Count; i++)
+            for (int i = 0; i < _entries.Count; i++)
             {
-                var entry = snapshot[i];
-                items.Add(new MenuItemSpec(
-                    Id: entry.RootPage.Id,
-                    Title: entry.RootPage.Title,
-                    Description: entry.RootPage.Description,
-                    SecondaryText: entry.Version,
-                    TargetPage: entry.RootPage
+                RegisteredModEntry entry = _entries[i];
+                items.Add(MenuItemSpec.SubPage(
+                    id: entry.RootPage.Id,
+                    title: entry.RootPage.Title,
+                    targetPage: entry.RootPage,
+                    description: entry.RootPage.Description,
+                    secondaryText: entry.Version
                 ));
             }
         }
 
-        return new MenuPageSpec(
-            Id: RootPageId,
-            Title: RootTitle,
-            Items: items,
-            Description: RootDescription
+        return new NavigationPageSpec(
+            id: RootPageId,
+            title: RootTitle,
+            items: items,
+            description: RootDescription
         );
     }
 }

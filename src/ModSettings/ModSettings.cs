@@ -1,5 +1,10 @@
 using MelonLoader;
 
+#if DEBUG
+using ModSettings.Options;
+using ModSettings.Specs;
+#endif
+
 namespace ModSettings;
 
 public class ModSettings : MelonMod
@@ -12,42 +17,42 @@ public class ModSettings : MelonMod
     }
 
 #if DEBUG
-    private static void RegisterDebugDemoMods()
-    {
-        var vanillaDisplayClone = MakeVanillaDisplayPage();
-        var vanillaQualityClone = MakeVanillaQualityPage();
-        var vanillaAdvancedVisualsClone = MakeVinillaAdvancedVisualsPage();
-
-        Options.MenuRegistry.Register(vanillaDisplayClone);
-        Options.MenuRegistry.Register(vanillaQualityClone);
-        Options.MenuRegistry.Register(vanillaAdvancedVisualsClone);
-    }
-
     private static int _displayResolution;
     private static int _displayMode;
     private static bool _displayFpsLimitOn;
-    private static int _displayFpsLimit;
+    private static int _displayFpsLimit = 60;
     private static int _displayHudSize;
     private static int _displayHudType;
     private static int _displayUnits;
     private static bool _displayWolfMorale;
     private static int _displaySubtitles;
     private static int _displayLanguage;
-    private static int _displayFov;
+    private static int _displayFov = 70;
     private static int _displayFilter;
 
-    private static Specs.SettingsPageSpec MakeVanillaDisplayPage()
+    private static void RegisterDebugDemoMods()
     {
-        return new Specs.SettingsPageSpec(
-            Id: "vanilla_display_clone",
-            Title: "ЭКРАН",
-            Description: "Устанавливайте и меняйте основные настройки графики и разрешения экрана.",
-            Items:
+        SettingsPageSpec vanillaDisplayClone = MakeVanillaDisplayPage();
+        SettingsPageSpec vanillaQualityClone = MakeVanillaQualityPage();
+        SettingsPageSpec vanillaAdvancedVisualsClone = MakeVanillaAdvancedVisualsPage();
+
+        MenuRegistry.Register(vanillaDisplayClone);
+        MenuRegistry.Register(vanillaQualityClone);
+        MenuRegistry.Register(vanillaAdvancedVisualsClone);
+    }
+
+    private static SettingsPageSpec MakeVanillaDisplayPage()
+    {
+        return new SettingsPageSpec(
+            id: "vanilla_display_clone",
+            title: "ЭКРАН",
+            items:
             [
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_resolution",
-                    Title: "РАЗРЕШЕНИЕ",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_resolution",
+                    title: "РАЗРЕШЕНИЕ",
+                    choices:
+                    [
                         "1920 x 1200",
                         "1920 x 1080",
                         "1680 x 1050",
@@ -68,145 +73,149 @@ public class ModSettings : MelonMod
                         "800 x 600",
                         "640 x 480",
                     ],
-                    Get: () => _displayResolution,
-                    Set: v => _displayResolution = v,
-                    Description: ""
+                    get: () => _displayResolution,
+                    set: v => _displayResolution = v
                 ),
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_mode",
-                    Title: "РЕЖИМ ЭКРАНА",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_mode",
+                    title: "РЕЖИМ ЭКРАНА",
+                    choices:
+                    [
                         "Окно без рамки",
                         "Полный экран",
                         "Окно",
                     ],
-                    Get: () => _displayMode,
-                    Set: v => _displayMode = v,
-                    Description: ""
+                    get: () => _displayMode,
+                    set: v => _displayMode = v
                 ),
-                Specs.ChoiceSettingSpec.Toggle(
-                    Id: "display_fps_limit_on",
-                    Title: "ЛИМИТ ЧАСТОТЫ КАДРОВ",
-                    Get: () => _displayFpsLimitOn,
-                    Set: v => _displayFpsLimitOn = v,
-                    Description: "Включает или отключает лимит частоты кадров."
+                ChoiceSettingSpec.Toggle(
+                    id: "display_fps_limit_on",
+                    title: "ЛИМИТ ЧАСТОТЫ КАДРОВ",
+                    get: () => _displayFpsLimitOn,
+                    set: v => _displayFpsLimitOn = v,
+                    description: "Включает или отключает лимит частоты кадров."
                 ),
-                Specs.SliderSettingSpec.Int(
-                    Id: "display_fps_limit",
-                    Title: "НАСТРОЙКА ЧАСТОТЫ КАДРОВ",
-                    Min: 30,
-                    Max: 60,
-                    Get: () => _displayFpsLimit,
-                    Set: v => _displayFpsLimit = v,
-                    Description: "Устанавливает максимальную частоту кадров."
+                SliderSettingSpec.Int(
+                    id: "display_fps_limit",
+                    title: "НАСТРОЙКА ЧАСТОТЫ КАДРОВ",
+                    min: 30,
+                    max: 60,
+                    get: () => _displayFpsLimit,
+                    set: v => _displayFpsLimit = v,
+                    description: "Устанавливает максимальную частоту кадров."
                 ),
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_hud_size",
-                    Title: "РАЗМЕР ИНТЕРФЕЙСА",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_hud_size",
+                    title: "РАЗМЕР ИНТЕРФЕЙСА",
+                    choices:
+                    [
                         "Мал.",
                         "Средн.",
                         "Больш.",
                     ],
-                    Get: () => _displayHudSize,
-                    Set: v => _displayHudSize = v,
-                    Description: "Выберите размер индикаторов статуса на экране."
+                    get: () => _displayHudSize,
+                    set: v => _displayHudSize = v,
+                    description: "Выберите размер индикаторов статуса на экране."
                 ),
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_hud_type",
-                    Title: "ОТОБРАЖЕНИЕ ИНТЕРФЕЙСА",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_hud_type",
+                    title: "ОТОБРАЖЕНИЕ ИНТЕРФЕЙСА",
+                    choices:
+                    [
                         "По ситуации",
                         "Всегда на экране",
                         "Выкл.",
                     ],
-                    Get: () => _displayHudType,
-                    Set: v => _displayHudType = v,
-                    Description: "Отвечает за появление индикаторов статуса на экране. «По ситуации» — отображает только важные индикаторы."
+                    get: () => _displayHudType,
+                    set: v => _displayHudType = v,
+                    description: "Отвечает за появление индикаторов статуса на экране. «По ситуации» — отображает только важные индикаторы."
                 ),
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_units",
-                    Title: "СИСТЕМА ИЗМЕРЕНИЯ",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_units",
+                    title: "СИСТЕМА ИЗМЕРЕНИЯ",
+                    choices:
+                    [
                         "Метрическая",
                         "Британская",
                     ],
-                    Get: () => _displayUnits,
-                    Set: v => _displayUnits = v,
-                    Description: ""
+                    get: () => _displayUnits,
+                    set: v => _displayUnits = v
                 ),
-                Specs.ChoiceSettingSpec.Toggle(
-                    Id: "display_wolf_morale",
-                    Title: "ШКАЛА БОЕВОГО ДУХА ЛЕСНЫХ ВОЛКОВ",
-                    Get: () => _displayWolfMorale,
-                    Set: v => _displayWolfMorale = v,
-                    Description: "Включает или отключает отображение шкалы боевого духа лесных волков. Не влияет на поведение лесных волков."
+                ChoiceSettingSpec.Toggle(
+                    id: "display_wolf_morale",
+                    title: "ШКАЛА БОЕВОГО ДУХА ЛЕСНЫХ ВОЛКОВ",
+                    get: () => _displayWolfMorale,
+                    set: v => _displayWolfMorale = v,
+                    description: "Включает или отключает отображение шкалы боевого духа лесных волков. Не влияет на поведение лесных волков."
                 ),
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_subtitles",
-                    Title: "СУБТИТРЫ",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_subtitles",
+                    title: "СУБТИТРЫ",
+                    choices:
+                    [
                         "Вкл.",
                         "Скрытые субтитры",
                         "Выкл.",
                     ],
-                    Get: () => _displaySubtitles,
-                    Set: v => _displaySubtitles = v,
-                    Description: "Отвечает за появление субтитров. «Вкл.» — Показывает только субтитры диалогов. «Скрытые субтитры» — показывает субтитры диалогов и других звуков."
+                    get: () => _displaySubtitles,
+                    set: v => _displaySubtitles = v,
+                    description: "Отвечает за появление субтитров. «Вкл.» — Показывает только субтитры диалогов. «Скрытые субтитры» — показывает субтитры диалогов и других звуков."
                 ),
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_language",
-                    Title: "ЯЗЫК",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_language",
+                    title: "ЯЗЫК",
+                    choices:
+                    [
                         "Русский",
                         "English",
                     ],
-                    Get: () => _displayLanguage,
-                    Set: v => _displayLanguage = v,
-                    Description: ""
+                    get: () => _displayLanguage,
+                    set: v => _displayLanguage = v
                 ),
-                Specs.SliderSettingSpec.Int(
-                    Id: "display_fov",
-                    Title: "ПОЛЕ ЗРЕНИЯ",
-                    Min: 70,
-                    Max: 100,
-                    Get: () => _displayFov,
-                    Set: v => _displayFov = v,
-                    Description: "Настройка поля зрения игровой камеры. Чем шире поле зрения, тем больше видит игрок. Снижение этого параметра может помочь игрокам, страдающим от приступов тошноты."
+                SliderSettingSpec.Int(
+                    id: "display_fov",
+                    title: "ПОЛЕ ЗРЕНИЯ",
+                    min: 70,
+                    max: 100,
+                    get: () => _displayFov,
+                    set: v => _displayFov = v,
+                    description: "Настройка поля зрения игровой камеры. Чем шире поле зрения, тем больше видит игрок. Снижение этого параметра может помочь игрокам, страдающим от приступов тошноты."
                 ),
-                new Specs.ChoiceSettingSpec(
-                    Id: "display_filter",
-                    Title: "ФИЛЬТР ИЗОБРАЖЕНИЯ",
-                    Choices: [
+                new ChoiceSettingSpec(
+                    id: "display_filter",
+                    title: "ФИЛЬТР ИЗОБРАЖЕНИЯ",
+                    choices:
+                    [
                         "Ни одного",
                         "Классика",
                         "Нуар",
                     ],
-                    Get: () => _displayFilter,
-                    Set: v => _displayFilter = v,
-                    Description: "Отвечает за активацию фильтров изображения. Доступны монохроматический «Нуар» и «Классика» в стиле ретро."
+                    get: () => _displayFilter,
+                    set: v => _displayFilter = v,
+                    description: "Отвечает за активацию фильтров изображения. Доступны монохроматический «Нуар» и «Классика» в стиле ретро."
                 )
-            ]
+            ],
+            description: "Устанавливайте и меняйте основные настройки графики и разрешения экрана."
         );
     }
 
-    private static Specs.SettingsPageSpec MakeVanillaQualityPage()
+    private static SettingsPageSpec MakeVanillaQualityPage()
     {
-        return new Specs.SettingsPageSpec(
-            Id: "vanilla_quality_clone",
-            Title: "КАЧЕСТВО",
-            Description: "Устанавливайте и меняйте настройки производительности и качества графики.",
-            Items: []
+        return new SettingsPageSpec(
+            id: "vanilla_quality_clone",
+            title: "КАЧЕСТВО",
+            items: [],
+            description: "Устанавливайте и меняйте настройки производительности и качества графики."
         );
     }
 
-    private static Specs.SettingsPageSpec MakeVinillaAdvancedVisualsPage()
+    private static SettingsPageSpec MakeVanillaAdvancedVisualsPage()
     {
-        return new Specs.SettingsPageSpec(
-            Id: "vanilla_advanced_visuals_clone",
-            Title: "ПРОДВИНУТЫЕ НАСТРОЙКИ",
-            Description: "Устанавливайте и меняйте продвинутые настройки производительности и качества графики.",
-            Items: []
+        return new SettingsPageSpec(
+            id: "vanilla_advanced_visuals_clone",
+            title: "ПРОДВИНУТЫЕ НАСТРОЙКИ",
+            items: [],
+            description: "Устанавливайте и меняйте продвинутые настройки производительности и качества графики."
         );
     }
 #endif

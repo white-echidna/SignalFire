@@ -3,80 +3,190 @@ using UnityEngine;
 
 using ModSettings.Ui.Styles;
 
-#pragma warning disable IDE0031
-
 namespace ModSettings.Ui.Elements;
 
 internal sealed class Scrollbar : Element
 {
-    private static readonly MelonLogger.Instance Logger = new(nameof(Scrollbar));
+    // TODO: Consider routing through a single shared mod logger.
+    private static readonly MelonLogger.Instance Logger = new($"ModSettings.{nameof(Scrollbar)}");
 
-    private readonly Il2Cpp.UISlider? _slider;
+    private readonly Il2Cpp.UISlider _slider;
     private readonly Il2Cpp.ScrollbarThumbResizer? _thumbResizer;
     private readonly List<Il2Cpp.UIButton> _stepButtons = [];
 
-    private float _lastNotifiedValue;
+    private float _lastNotifiedPosition;
     private bool _suppressEvents;
 
-    public float Value => _slider != null ? Mathf.Clamp01(_slider.value) : 0f;
-    public event Action<float>? OnValueChanged;
+    public event Action<float>? OnPositionChanged;
     public event Action<int>? OnStepRequested;
 
-    public Scrollbar(GameObject parent, ScrollbarStyle style, int height, int layer)
-        : base(parent, "Scrollbar", layer)
+    private Scrollbar(
+        GameObject root,
+        GameObject spawned,
+        Il2Cpp.UISlider slider,
+        Il2Cpp.ScrollbarThumbResizer? thumbResizer,
+        int height
+    ) : base(root)
     {
-        if (style.Prefab == null)
-        {
-            Logger.Warning("ScrollbarStyle.Prefab is null.");
-            SetActive(false);
-            return;
-        }
-
-        GameObject spawned = Il2Cpp.NGUITools.AddChild(Root, style.Prefab);
-        SetLayerRecursive(spawned, layer);
-
-        _slider = spawned.GetComponentInChildren<Il2Cpp.UISlider>(true);
-        _thumbResizer = spawned.GetComponentInChildren<Il2Cpp.ScrollbarThumbResizer>(true);
-
-        if (_slider == null)
-        {
-            Logger.Warning("UISlider component is missing on Scrollbar prefab.");
-            SetActive(false);
-            return;
-        }
+        _slider = slider;
+        _thumbResizer = thumbResizer;
 
         float originalHeight = _slider.backgroundWidget != null
             ? _slider.backgroundWidget.height
             : height;
 
-        if (_slider.backgroundWidget != null)
-        {
-            _slider.backgroundWidget.height = height;
-            Il2Cpp.NGUITools.UpdateWidgetCollider(_slider.backgroundWidget.gameObject);
-        }
-
-        if (_slider.foregroundWidget != null)
-        {
-            _slider.foregroundWidget.height = height;
-            Il2Cpp.NGUITools.UpdateWidgetCollider(_slider.foregroundWidget.gameObject);
-        }
-
+        ResizeTrackWidget(_slider.backgroundWidget, height);
+        ResizeTrackWidget(_slider.foregroundWidget, height);
         ConfigureStepButtons(spawned, (height - originalHeight) * 0.5f);
 
         Il2Cpp.EventDelegate.Set(_slider.onChange, new Action(HandleChange));
-
+        SetPosition(0f);
         SetActive(false);
+    }
+
+    public static Scrollbar? TryCreate(
+        GameObject parent,
+        ScrollbarStyle style,
+        int height,
+        int? layer = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(style);
+
+        if (height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), "Height must be positive.");
+        }
+
+        if (style.Prefab == null)
+        {
+            Logger.Warning("ScrollbarStyle.Prefab is null.");
+            return null;
+        }
+
+        GameObject root = CreateChild(parent, "Scrollbar", layer);
+        GameObject spawned = Il2Cpp.NGUITools.AddChild(root, style.Prefab);
+        SetLayerRecursive(spawned, root.layer);
+
+        Il2Cpp.UISlider? slider = spawned.GetComponentInChildren<Il2Cpp.UISlider>(true);
+        if (slider == null)
+        {
+            Logger.Warning("UISlider component is missing on Scrollbar prefab.");
+            Il2Cpp.NGUITools.Destroy(root);
+            return null;
+        }
+
+        Il2Cpp.ScrollbarThumbResizer? thumbResizer =
+            spawned.GetComponentInChildren<Il2Cpp.ScrollbarThumbResizer>(true);
+
+        return new Scrollbar(
+            root,
+            spawned,
+            slider,
+            thumbResizer,
+            height
+        );
+    }
+
+    public void SetRange(float viewportSize, float contentSize)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        int viewportInt = Mathf.RoundToInt(viewportSize);
+        int contentInt = Mathf.CeilToInt(contentSize);
+        bool needsScroll = viewportInt > 0 && contentInt > viewportInt;
+
+        SetActive(needsScroll);
+
+        if (needsScroll && _thumbResizer != null)
+        {
+            _thumbResizer.SetNumSteps(viewportInt, contentInt);
+        }
+    }
+
+    public void SetPosition(float normalizedPosition)
+    {
+        if (IsDisposed || _slider == null)
+        {
+            return;
+        }
+
+        float clamped = Mathf.Clamp01(normalizedPosition);
+        _lastNotifiedPosition = clamped;
+
+        if (Mathf.Approximately(_slider.value, clamped))
+        {
+            return;
+        }
+
+        _suppressEvents = true;
+        try
+        {
+            _slider.value = clamped;
+        }
+        finally
+        {
+            _suppressEvents = false;
+        }
+    }
+
+    protected override void OnDispose()
+    {
+        OnPositionChanged = null;
+        OnStepRequested = null;
+
+        for (int i = 0; i < _stepButtons.Count; i++)
+        {
+            Il2Cpp.UIButton btn = _stepButtons[i];
+            if (btn != null && btn.onClick != null)
+            {
+                btn.onClick.Clear();
+            }
+        }
+
+        _stepButtons.Clear();
+
+        if (_slider != null && _slider.onChange != null)
+        {
+            _slider.onChange.Clear();
+        }
+    }
+
+    private void HandleChange()
+    {
+        if (_suppressEvents || IsDisposed || _slider == null)
+        {
+            return;
+        }
+
+        float current = Mathf.Clamp01(_slider.value);
+        if (!Mathf.Approximately(current, _lastNotifiedPosition))
+        {
+            _lastNotifiedPosition = current;
+            OnPositionChanged?.Invoke(current);
+        }
+    }
+
+    private void RequestStep(int direction)
+    {
+        if (!IsDisposed)
+        {
+            OnStepRequested?.Invoke(direction);
+        }
     }
 
     private void ConfigureStepButtons(GameObject spawned, float halfHeightDelta)
     {
         var buttons = spawned.GetComponentsInChildren<Il2Cpp.UIButton>(true);
-        Transform? sliderTransform = _slider != null ? _slider.transform : null;
+        Transform sliderTransform = _slider.transform;
 
         for (int i = 0; i < buttons.Length; i++)
         {
             Il2Cpp.UIButton btn = buttons[i];
-            if (sliderTransform != null && btn.transform.IsChildOf(sliderTransform))
+            if (btn.transform.IsChildOf(sliderTransform))
             {
                 continue;
             }
@@ -84,96 +194,31 @@ internal sealed class Scrollbar : Element
             Vector3 pos = btn.transform.localPosition;
             if (pos.y > 0f)
             {
-                btn.transform.localPosition = new Vector3(pos.x, pos.y + halfHeightDelta, pos.z);
-                Il2Cpp.EventDelegate.Set(btn.onClick, new Action(() => OnStepRequested?.Invoke(-1)));
-                _stepButtons.Add(btn);
+                ConfigureStepButton(btn, pos.y + halfHeightDelta, -1);
             }
             else if (pos.y < 0f)
             {
-                btn.transform.localPosition = new Vector3(pos.x, pos.y - halfHeightDelta, pos.z);
-                Il2Cpp.EventDelegate.Set(btn.onClick, new Action(() => OnStepRequested?.Invoke(+1)));
-                _stepButtons.Add(btn);
+                ConfigureStepButton(btn, pos.y - halfHeightDelta, +1);
             }
         }
     }
 
-    public void SetRange(float viewportSize, float contentSize)
+    private void ConfigureStepButton(Il2Cpp.UIButton button, float newY, int direction)
     {
-        if (_slider == null || viewportSize <= 0f)
-        {
-            SetActive(false);
-            return;
-        }
-
-        int viewportInt = Mathf.RoundToInt(viewportSize);
-        int contentInt = Mathf.CeilToInt(contentSize);
-        bool needsScroll = contentInt > viewportInt;
-
-        SetActive(needsScroll);
-
-        if (!needsScroll)
-        {
-            return;
-        }
-
-        if (_thumbResizer != null)
-        {
-            _thumbResizer.SetNumSteps(viewportInt, contentInt);
-        }
+        Vector3 pos = button.transform.localPosition;
+        button.transform.localPosition = new Vector3(pos.x, newY, pos.z);
+        Il2Cpp.EventDelegate.Set(button.onClick, new Action(() => RequestStep(direction)));
+        _stepButtons.Add(button);
     }
 
-    public void SetValue(float normalizedValue)
+    private static void ResizeTrackWidget(Il2Cpp.UIWidget? widget, int height)
     {
-        float clamped = Mathf.Clamp01(normalizedValue);
-        _lastNotifiedValue = clamped;
-
-        if (_slider == null || Mathf.Approximately(_slider.value, clamped))
+        if (widget == null)
         {
             return;
         }
 
-        _suppressEvents = true;
-        _slider.value = clamped;
-        _suppressEvents = false;
-    }
-
-    private void HandleChange()
-    {
-        if (_suppressEvents)
-        {
-            return;
-        }
-
-        float current = Value;
-        if (!Mathf.Approximately(current, _lastNotifiedValue))
-        {
-            _lastNotifiedValue = current;
-            OnValueChanged?.Invoke(current);
-        }
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            OnValueChanged = null;
-            OnStepRequested = null;
-
-            for (int i = 0; i < _stepButtons.Count; i++)
-            {
-                if (_stepButtons[i] != null && _stepButtons[i].onClick != null)
-                {
-                    _stepButtons[i].onClick.Clear();
-                }
-            }
-            _stepButtons.Clear();
-
-            if (_slider != null && _slider.onChange != null)
-            {
-                _slider.onChange.Clear();
-            }
-        }
-
-        base.Dispose(disposing);
+        widget.height = height;
+        Il2Cpp.NGUITools.UpdateWidgetCollider(widget.gameObject);
     }
 }

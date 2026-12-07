@@ -1,49 +1,37 @@
+using UnityEngine;
+
 using ModSettings.Specs;
 
 using ModSettings.Ui;
-using ModSettings.Ui.Styles;
 using ModSettings.Ui.Elements;
-
-#pragma warning disable IDE0031
+using ModSettings.Ui.Models;
+using ModSettings.Ui.Styles;
 
 namespace ModSettings.Options;
 
 internal sealed class SettingsPageView : PageView
 {
     private readonly SettingsPageSpec _spec;
-    private readonly Il2Cpp.Panel_OptionsMenu _options;
-    private readonly Background? _background;
-    private readonly Breadcrumbs? _breadcrumbs;
-    private readonly OptionList? _list;
+    private readonly OptionList _list;
+    private readonly SettingsSession _session = new();
+    private readonly float _deadzone;
 
-    private readonly Dictionary<string, Action> _pendingCommits = [];
-    private readonly Dictionary<string, Action> _pendingReverts = [];
-    private bool _isDirty;
-
-    public SettingsPageView(
+    private SettingsPageView(
         SettingsPageSpec spec,
+        GameObject tabObject,
         Il2Cpp.Panel_OptionsMenu options,
         Theme theme,
         IReadOnlyList<string> breadcrumbPath
-    ) : base(spec, CreateTabObject(spec.Id, options, theme.UILayer))
+    ) : base(spec, tabObject, options, ResolveBackgroundStyle(theme), theme, breadcrumbPath)
     {
         _spec = spec;
-        _options = options;
+        _deadzone = theme.MenuRepeat.Deadzone;
 
-        if (TabObject == null)
+        int parentPanelDepth = 0;
+        if (options.m_Panel != null)
         {
-            return;
+            parentPanelDepth = options.m_Panel.depth;
         }
-
-        Il2Cpp.UILabel? headerLabel = GetOptionsHeaderLabel(options);
-        int parentPanelDepth = options.m_Panel != null ? options.m_Panel.depth : 0;
-
-        BackgroundStyle bgStyle = theme.OptionList.Background.Layers.Count > 0
-            ? theme.OptionList.Background
-            : theme.Background;
-
-        _background = new Background(TabObject, options.gameObject, bgStyle, theme.UILayer);
-        _breadcrumbs = new Breadcrumbs(TabObject, headerLabel, theme.Breadcrumbs, theme.UILayer, breadcrumbPath);
 
         _list = new OptionList(
             TabObject,
@@ -53,62 +41,98 @@ internal sealed class SettingsPageView : PageView
             theme.UILayer
         );
 
-        BuildItems(spec.Items ?? [], theme);
+        _session.OnDirtyChanged += UpdateConfirmationState;
+
+        BuildItems(spec.Items, theme);
         _list.FinalizeLayout();
+    }
+
+    public static SettingsPageView? TryCreate(
+        SettingsPageSpec spec,
+        Il2Cpp.Panel_OptionsMenu options,
+        Theme theme,
+        IReadOnlyList<string> breadcrumbPath
+    )
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(theme);
+        ArgumentNullException.ThrowIfNull(breadcrumbPath);
+
+        if (options == null)
+        {
+            return null;
+        }
+
+        GameObject? tab = CreateTabObject(spec.Id, options, theme.UILayer);
+        if (tab == null)
+        {
+            return null;
+        }
+
+        return new SettingsPageView(spec, tab, options, theme, breadcrumbPath);
     }
 
     public override void OnShow()
     {
-        _background?.Refresh();
-        _breadcrumbs?.RefreshAnchors();
-        UpdateConfirmationState();
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        base.OnShow();
+        _session.Refresh();
+        _list.ResetInput();
+        UpdateConfirmationState(_session.IsDirty);
     }
 
     public override void OnHide()
     {
-        if (_pendingReverts.Count > 0)
+        if (IsDisposed)
         {
-            foreach (Action revert in _pendingReverts.Values)
-            {
-                revert();
-            }
-            _pendingReverts.Clear();
+            return;
         }
 
-        _pendingCommits.Clear();
-        _isDirty = false;
-
-        if (_options != null)
-        {
-            _options.m_SettingsNeedConfirmation = false;
-        }
+        _list.ResetInput();
+        _session.Revert();
+        UpdateConfirmationState(false);
     }
 
     public override void OnUpdate()
     {
-        _list?.Update(_options);
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        NavigationInput input = NavigationInputReader.Read(Options, _deadzone);
+        _list.Update(input);
     }
 
     public override bool OnConfirm()
     {
-        if (_isDirty)
+        if (IsDisposed)
         {
-            var commits = new List<Action>(_pendingCommits.Values);
-            _pendingCommits.Clear();
-            _pendingReverts.Clear();
-            _isDirty = false;
+            return false;
+        }
 
-            for (int i = 0; i < commits.Count; i++)
-            {
-                commits[i]();
-            }
-
+        if (_session.Commit())
+        {
             _spec.OnConfirm?.Invoke();
             Il2Cpp.GameAudioManager.PlayGuiConfirm();
         }
 
-        UpdateConfirmationState();
+        UpdateConfirmationState(_session.IsDirty);
         return true;
+    }
+
+    protected override void OnDispose()
+    {
+        _session.OnDirtyChanged -= UpdateConfirmationState;
+        _session.Revert();
+        _session.Clear();
+        UpdateConfirmationState(false);
+
+        _list.Dispose();
     }
 
     private void BuildItems(IReadOnlyList<SettingItemSpec> items, Theme theme)
@@ -118,7 +142,7 @@ internal sealed class SettingsPageView : PageView
             switch (items[i])
             {
                 case SectionHeaderSpec section:
-                    _list?.AddSectionHeader(section.Title);
+                    _list.AddSectionHeader(section.Title);
                     break;
 
                 case ChoiceSettingSpec choice:
@@ -134,115 +158,66 @@ internal sealed class SettingsPageView : PageView
 
     private void BuildChoiceRow(ChoiceSettingSpec spec, Theme theme)
     {
-        if (_list == null) return;
-
-        int committedIndex = spec.Get();
-
-        OptionRow<ComboBox> row = OptionRow.From(
-            _list.ContentRoot,
-            spec.Id,
+        OptionRow<ComboBox>? row = _list.AddRow(
+            $"Row_{spec.Id}",
             spec.Title,
             spec.Description,
-            theme.OptionList.Row,
-            theme.ComboBox,
-            theme.MenuRepeat,
-            theme.UILayer
+            slot => ComboBox.TryCreate(
+                slot,
+                spec.Choices,
+                theme.ComboBox,
+                theme.MenuRepeat,
+                spec.Get(),
+                theme.UILayer
+            )
         );
 
-        row.Control.SetItems(spec.Choices, committedIndex);
-        committedIndex = row.Control.SelectedIndex;
-
-        row.Control.OnChanged += newIndex =>
+        if (row is not null)
         {
-            spec.OnPreview?.Invoke(newIndex);
-
-            if (newIndex == committedIndex)
-            {
-                _pendingCommits.Remove(spec.Id);
-                _pendingReverts.Remove(spec.Id);
-            }
-            else
-            {
-                _isDirty = true;
-                _pendingCommits[spec.Id] = () =>
-                {
-                    spec.Set(newIndex);
-                    committedIndex = newIndex;
-                };
-                _pendingReverts[spec.Id] = () => spec.OnPreview?.Invoke(committedIndex);
-            }
-
-            UpdateConfirmationState();
-        };
-
-        _list.AddRow(row);
+            _session.Bind(row.Control, spec);
+        }
     }
 
     private void BuildSliderRow(SliderSettingSpec spec, Theme theme)
     {
-        if (_list == null) return;
-
-        float committedValue = spec.Get();
-
-        OptionRow<Slider> row = OptionRow.From(
-            _list.ContentRoot,
-            spec.Id,
-            spec.Title,
-            spec.Description,
-            theme.OptionList.Row,
-            theme.Slider,
-            theme.SliderRepeat,
-            theme.UILayer
+        SliderOptions options = new(
+            min: spec.Min,
+            max: spec.Max,
+            initialValue: spec.Get(),
+            steps: spec.Steps,
+            format: spec.Format,
+            formatter: spec.Formatter
         );
 
-        row.Control.Configure(spec.Min, spec.Max, committedValue, spec.Steps, spec.Format);
-        committedValue = row.Control.Value;
+        OptionRow<Slider>? row = _list.AddRow(
+            $"Row_{spec.Id}",
+            spec.Title,
+            spec.Description,
+            slot => Slider.TryCreate(
+                slot,
+                options,
+                theme.Slider,
+                theme.SliderRepeat,
+                theme.UILayer
+            )
+        );
 
-        row.Control.OnChanged += newValue =>
+        if (row is not null)
         {
-            spec.OnPreview?.Invoke(newValue);
-
-            if (UnityEngine.Mathf.Approximately(newValue, committedValue))
-            {
-                _pendingCommits.Remove(spec.Id);
-                _pendingReverts.Remove(spec.Id);
-            }
-            else
-            {
-                _isDirty = true;
-                _pendingCommits[spec.Id] = () =>
-                {
-                    spec.Set(newValue);
-                    committedValue = newValue;
-                };
-                _pendingReverts[spec.Id] = () => spec.OnPreview?.Invoke(committedValue);
-            }
-
-            UpdateConfirmationState();
-        };
-
-        _list.AddRow(row);
-    }
-
-    private void UpdateConfirmationState()
-    {
-        _options.m_SettingsNeedConfirmation = _isDirty;
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            OnHide();
-
-            _list?.Dispose();
-            _breadcrumbs?.Dispose();
-            _background?.Dispose();
-
-            _pendingCommits.Clear();
-            _pendingReverts.Clear();
+            _session.Bind(row.Control, spec, Mathf.Approximately);
         }
-
-        base.Dispose(disposing);
     }
+
+    private void UpdateConfirmationState(bool needsConfirmation)
+    {
+        if (Options != null)
+        {
+            Options.m_SettingsNeedConfirmation = needsConfirmation;
+        }
+    }
+
+    private static BackgroundStyle ResolveBackgroundStyle(Theme theme) =>
+        theme.OptionList.Background.Layers.Count > 0
+            ? theme.OptionList.Background
+            : theme.Background;
 }

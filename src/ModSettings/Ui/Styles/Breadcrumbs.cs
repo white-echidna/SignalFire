@@ -3,15 +3,30 @@ using ModSettings.Ui.Styles.Primitives;
 namespace ModSettings.Ui.Styles;
 
 /// <summary>
+/// Represents the 4-side anchor offsets of a breadcrumb separator arrow.
+/// </summary>
+internal readonly record struct BreadcrumbsArrowOffsets(
+    int Left,
+    int Right,
+    int Bottom,
+    int Top
+)
+{
+    public static readonly BreadcrumbsArrowOffsets Default = new(
+        Left: 2,
+        Right: 44,
+        Bottom: -9,
+        Top: 9
+    );
+}
+
+/// <summary>
 /// Describes the visual template of breadcrumbs.
 /// </summary>
 internal sealed record BreadcrumbsStyle(
     LabelStyle? Label,
     SpriteStyle? Arrow,
-    int ArrowLeftOffset,
-    int ArrowRightOffset,
-    int ArrowBottomOffset,
-    int ArrowTopOffset,
+    BreadcrumbsArrowOffsets ArrowOffsets,
     int LabelLeftOffset
 )
 {
@@ -21,10 +36,7 @@ internal sealed record BreadcrumbsStyle(
     public static readonly BreadcrumbsStyle Default = new(
         Label: null,
         Arrow: null,
-        ArrowLeftOffset: 2,
-        ArrowRightOffset: 44,
-        ArrowBottomOffset: -9,
-        ArrowTopOffset: 9,
+        ArrowOffsets: BreadcrumbsArrowOffsets.Default,
         LabelLeftOffset: 6
     );
 }

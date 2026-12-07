@@ -2,121 +2,217 @@ namespace ModSettings.Specs;
 
 public abstract record SettingItemSpec;
 
-public sealed record SectionHeaderSpec(
-    string Title
-) : SettingItemSpec;
+public sealed record SectionHeaderSpec : SettingItemSpec
+{
+    public string Title { get; }
 
-public abstract record ValueSettingSpec(
-    string Id,
-    string Title,
-    string? Description = null
-) : SettingItemSpec;
+    public SectionHeaderSpec(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        Title = title;
+    }
+}
 
-public sealed record ChoiceSettingSpec(
-    string Id,
-    string Title,
-    IReadOnlyList<string> Choices,
-    Func<int> Get,
-    Action<int> Set,
-    string? Description = null,
-    Action<int>? OnPreview = null
-) : ValueSettingSpec(Id, Title, Description)
+public abstract record ValueSettingSpec : SettingItemSpec
+{
+    public string Id { get; }
+    public string Title { get; }
+    public string? Description { get; }
+
+    protected ValueSettingSpec(string id, string title, string? description = null)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new ArgumentException("Setting id cannot be null or whitespace.", nameof(id));
+        }
+
+        ArgumentNullException.ThrowIfNull(title);
+
+        Id = id;
+        Title = title;
+        Description = description;
+    }
+}
+
+public abstract record ValueSettingSpec<T> : ValueSettingSpec
+{
+    public Func<T> Get { get; }
+    public Action<T> Set { get; }
+    public Action<T>? OnPreview { get; }
+
+    protected ValueSettingSpec(
+        string id,
+        string title,
+        Func<T> get,
+        Action<T> set,
+        string? description = null,
+        Action<T>? onPreview = null
+    ) : base(id, title, description)
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(set);
+
+        Get = get;
+        Set = set;
+        OnPreview = onPreview;
+    }
+}
+
+public sealed record ChoiceSettingSpec : ValueSettingSpec<int>
 {
     private static readonly IReadOnlyList<string> OnOffChoices = Array.AsReadOnly([
         "GAMEPLAY_Off",
         "GAMEPLAY_On",
     ]);
 
-    public static ChoiceSettingSpec Toggle(
-        string Id,
-        string Title,
-        Func<bool> Get,
-        Action<bool> Set,
-        string? Description = null,
-        Action<bool>? OnPreview = null
-    ) => new(
-        Id: Id,
-        Title: Title,
-        Choices: OnOffChoices,
-        Get: () => Get() ? 1 : 0,
-        Set: i => Set(i != 0),
-        Description: Description,
-        OnPreview: OnPreview != null ? i => OnPreview(i != 0) : null
-    );
-}
+    public IReadOnlyList<string> Choices { get; }
 
-public sealed record SliderSettingSpec(
-    string Id,
-    string Title,
-    float Min,
-    float Max,
-    Func<float> Get,
-    Action<float> Set,
-    int Steps = 0,
-    string Format = "{0:F1}",
-    string? Description = null,
-    Action<float>? OnPreview = null
-) : ValueSettingSpec(Id, Title, Description)
-{
-    public static SliderSettingSpec Int(
-        string Id,
-        string Title,
-        int Min,
-        int Max,
-        Func<int> Get,
-        Action<int> Set,
-        string Format = "{0:F0}",
-        string? Description = null,
-        Action<int>? OnPreview = null
-    )
+    public ChoiceSettingSpec(
+        string id,
+        string title,
+        IReadOnlyList<string> choices,
+        Func<int> get,
+        Action<int> set,
+        string? description = null,
+        Action<int>? onPreview = null
+    ) : base(id, title, get, set, description, onPreview)
     {
-        if (Min > Max)
+        ArgumentNullException.ThrowIfNull(choices);
+
+        if (choices.Count == 0)
         {
-            throw new ArgumentException($"Min ({Min}) cannot be greater than Max ({Max}).");
+            throw new ArgumentException("ChoiceSettingSpec requires at least one choice.", nameof(choices));
         }
 
-        return new(
-            Id: Id,
-            Title: Title,
-            Min: Min,
-            Max: Max,
-            Get: () => Get(),
-            Set: v => Set((int)MathF.Round(v)),
-            Steps: Math.Max(2, Max - Min + 1),
-            Format: Format,
-            Description: Description,
-            OnPreview: OnPreview != null ? v => OnPreview((int)MathF.Round(v)) : null
+        Choices = choices;
+    }
+
+    public static ChoiceSettingSpec Toggle(
+        string id,
+        string title,
+        Func<bool> get,
+        Action<bool> set,
+        string? description = null,
+        Action<bool>? onPreview = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(set);
+
+        return new ChoiceSettingSpec(
+            id: id,
+            title: title,
+            choices: OnOffChoices,
+            get: () => get() ? 1 : 0,
+            set: i => set(i != 0),
+            description: description,
+            onPreview: onPreview is not null ? i => onPreview(i != 0) : null
+        );
+    }
+}
+
+public sealed record SliderSettingSpec : ValueSettingSpec<float>
+{
+    public float Min { get; }
+    public float Max { get; }
+    public int Steps { get; }
+    public string Format { get; }
+    public Func<float, string>? Formatter { get; }
+
+    public SliderSettingSpec(
+        string id,
+        string title,
+        float min,
+        float max,
+        Func<float> get,
+        Action<float> set,
+        int steps = 0,
+        string format = "{0:F1}",
+        Func<float, string>? formatter = null,
+        string? description = null,
+        Action<float>? onPreview = null
+    ) : base(id, title, get, set, description, onPreview)
+    {
+        if (min > max)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(min),
+                $"Min ({min}) cannot be greater than Max ({max})."
+            );
+        }
+
+        Min = min;
+        Max = max;
+        Steps = Math.Max(0, steps);
+        Format = format ?? "{0:F1}";
+        Formatter = formatter;
+    }
+
+    public static SliderSettingSpec Int(
+        string id,
+        string title,
+        int min,
+        int max,
+        Func<int> get,
+        Action<int> set,
+        string format = "{0:F0}",
+        Func<int, string>? formatter = null,
+        string? description = null,
+        Action<int>? onPreview = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(get);
+        ArgumentNullException.ThrowIfNull(set);
+
+        if (min > max)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(min),
+                $"Min ({min}) cannot be greater than Max ({max})."
+            );
+        }
+
+        long rangeSteps = (long)max - min + 1;
+        int steps = (int)Math.Clamp(rangeSteps, 2L, int.MaxValue);
+
+        return new SliderSettingSpec(
+            id: id,
+            title: title,
+            min: min,
+            max: max,
+            get: () => get(),
+            set: v => set((int)MathF.Round(v)),
+            steps: steps,
+            format: format,
+            formatter: formatter is not null ? v => formatter((int)MathF.Round(v)) : null,
+            description: description,
+            onPreview: onPreview is not null ? v => onPreview((int)MathF.Round(v)) : null
         );
     }
 
     public static SliderSettingSpec Float(
-        string Id,
-        string Title,
-        float Min,
-        float Max,
-        Func<float> Get,
-        Action<float> Set,
-        string Format = "{0:F2}",
-        string? Description = null,
-        Action<float>? OnPreview = null
-    )
-    {
-        if (Min > Max)
-        {
-            throw new ArgumentException($"Min ({Min}) cannot be greater than Max ({Max}).");
-        }
-
-        return new(
-            Id: Id,
-            Title: Title,
-            Min: Min,
-            Max: Max,
-            Get: Get,
-            Set: Set,
-            Steps: 0,
-            Format: Format,
-            Description: Description,
-            OnPreview: OnPreview
-        );
-    }
+        string id,
+        string title,
+        float min,
+        float max,
+        Func<float> get,
+        Action<float> set,
+        int steps = 0,
+        string format = "{0:F1}",
+        Func<float, string>? formatter = null,
+        string? description = null,
+        Action<float>? onPreview = null
+    ) => new(
+        id: id,
+        title: title,
+        min: min,
+        max: max,
+        get: get,
+        set: set,
+        steps: steps,
+        format: format,
+        formatter: formatter,
+        description: description,
+        onPreview: onPreview
+    );
 }

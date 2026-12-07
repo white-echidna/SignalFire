@@ -10,10 +10,8 @@ internal static class MenuPatches
     private const string ModsMenuItemId = "ModSettings_ModsRoot";
     private const int ModsMenuItemDataIndex = 0x4D53;
 
-    private const string ModsMenuTitle = "ГРАФИКА";
-    private const string ModsMenuDescription = "Settings for installed modifications.";
-
-    private static readonly MelonLogger.Instance Logger = new(nameof(MenuPatches));
+    // TODO: Consider routing through a single shared mod logger.
+    private static readonly MelonLogger.Instance Logger = new($"ModSettings.{nameof(MenuPatches)}");
 
     internal static NavigationManager? Navigation { get; private set; }
     internal static Theme? CurrentTheme { get; private set; }
@@ -28,7 +26,7 @@ internal static class MenuPatches
 
     private static void EnsureModsMenuItem(Il2Cpp.Panel_OptionsMenu options)
     {
-        if (Navigation == null || CurrentTheme == null)
+        if (Navigation is null || CurrentTheme is null)
         {
             return;
         }
@@ -53,13 +51,13 @@ internal static class MenuPatches
             ModsMenuItemId,
             ModsMenuItemDataIndex,
             menu.GetItemCount(),
-            ModsMenuTitle,
-            ModsMenuDescription,
-            null,
+            MenuRegistry.RootTitle,
+            MenuRegistry.RootDescription,
+            string.Empty,
             new Action(() =>
             {
                 Il2Cpp.GameAudioManager.PlayGUIButtonClick();
-                Navigation.OpenModsRoot();
+                Navigation?.OpenModsRoot();
             }),
             CurrentTheme.BasicMenu.Colors.Normal,
             CurrentTheme.BasicMenu.Colors.Selected
@@ -93,8 +91,8 @@ internal static class MenuPatches
     {
         private static void Postfix()
         {
-            var nav = Navigation;
-            if (nav != null && nav.HasActivePage)
+            NavigationManager? nav = Navigation;
+            if (nav is not null && nav.HasActivePage)
             {
                 nav.OnUpdate();
             }
@@ -106,10 +104,11 @@ internal static class MenuPatches
     {
         private static bool Prefix()
         {
-            if (Navigation != null && Navigation.TryPop())
+            if (Navigation is not null && Navigation.TryPop())
             {
                 return false;
             }
+
             return true;
         }
     }
@@ -119,10 +118,11 @@ internal static class MenuPatches
     {
         private static bool Prefix()
         {
-            if (Navigation != null && Navigation.TryConfirm())
+            if (Navigation is not null && Navigation.TryConfirm())
             {
                 return false;
             }
+
             return true;
         }
     }

@@ -30,8 +30,7 @@ internal sealed record OptionRowStyle(
     SpriteStyle? Highlight,
     Vector3 HighlightOffset,
     Vector2 ControlOffset,
-    int HitAreaWidth,
-    int HitAreaHeight,
+    Vector2Int HitAreaSize,
     TweenAlphaStyle HighlightFade
 )
 {
@@ -43,8 +42,7 @@ internal sealed record OptionRowStyle(
         Highlight: null,
         HighlightOffset: new Vector3(800f, 2f, 0f),
         ControlOffset: new Vector2(474f, 0f),
-        HitAreaWidth: 634,
-        HitAreaHeight: 33,
+        HitAreaSize: new Vector2Int(634, 33),
         HighlightFade: TweenAlphaStyle.Default
     );
 }
@@ -86,7 +84,11 @@ internal sealed record OptionListStyle(
     /// The default option list style.
     /// </summary>
     public static readonly OptionListStyle Default = new(
-        Anchor: AnchorStyle.Default,
+        Anchor: new AnchorStyle(
+            Side: Il2Cpp.UIAnchor.Side.TopLeft,
+            RelativeOffset: new Vector2(0.13f, -0.256f),
+            PixelOffset: Vector2.zero
+        ),
         FirstRowOffset: new Vector3(1f, 0f, 0f),
         Row: OptionRowStyle.Default,
         Description: OptionDescriptionStyle.Default,

@@ -9,9 +9,35 @@ namespace ModSettings.Ui.Styles;
 /// </summary>
 internal abstract record LayerPlacement
 {
-    public sealed record Fullscreen(Vector2Int Bleed = default) : LayerPlacement;
+    private LayerPlacement() { }
+
     public sealed record Anchored(RectAnchorStyle Anchors) : LayerPlacement;
     public sealed record Direct(Vector3 LocalPosition) : LayerPlacement;
+
+    public static LayerPlacement Fullscreen(Vector2Int bleed = default) =>
+        new Anchored(RectAnchorStyle.Fill(bleed));
+
+    public void ApplyTo(
+        Il2Cpp.UISprite sprite,
+        Transform anchorTarget
+    )
+    {
+        switch (this)
+        {
+            case Anchored anchored:
+                anchored.Anchors.ApplyTo(sprite, anchorTarget);
+                break;
+
+            case Direct direct:
+                sprite.transform.localPosition = direct.LocalPosition;
+                break;
+
+            default:
+                throw new InvalidOperationException(
+                    $"Unsupported layer placement: {GetType().Name}"
+                );
+        }
+    }
 }
 
 /// <summary>

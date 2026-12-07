@@ -1,5 +1,3 @@
-using UnityEngine;
-
 namespace ModSettings.Ui;
 
 internal readonly record struct MenuRepeatTiming(
@@ -7,7 +5,7 @@ internal readonly record struct MenuRepeatTiming(
     float Delay,
     float AfterFive,
     float AfterFifteen,
-    float Deadzone
+    float Deadzone // TODO: Move to input reader if unused by repeater
 )
 {
     public static readonly MenuRepeatTiming Default = new(
@@ -33,56 +31,50 @@ internal readonly record struct SliderRepeatTiming(
 }
 
 /// <summary>
-/// Handles stepped input repeat for lists and combo boxes.
+/// Base state machine for directional hold-to-repeat input.
 /// </summary>
-internal sealed class MenuInputRepeater(MenuRepeatTiming timing)
+internal abstract class InputRepeater
 {
     private int _heldDir;
     private float _holdElapsed;
     private float _nextStepAt;
     private int _repeatCount;
 
+    protected abstract float InitialDelay { get; }
+
+    protected abstract float NextInterval(int repeatCount, float holdElapsed);
+
     public int Poll(int rawDir, float deltaTime)
     {
-        if (rawDir == 0)
+        int dir = Math.Sign(rawDir);
+        if (dir == 0)
         {
             Reset();
             return 0;
         }
 
-        if (rawDir != _heldDir)
+        if (dir != _heldDir)
         {
-            _heldDir = rawDir;
+            _heldDir = dir;
             _holdElapsed = 0f;
             _repeatCount = 0;
-            _nextStepAt = timing.FirstDelay;
-            return rawDir;
+            _nextStepAt = InitialDelay;
+            return dir;
         }
 
-        _holdElapsed += deltaTime;
+        if (deltaTime > 0f)
+        {
+            _holdElapsed += deltaTime;
+        }
+
         if (_holdElapsed < _nextStepAt)
         {
             return 0;
         }
 
         _repeatCount++;
-
-        float delay;
-        if (_repeatCount < 5)
-        {
-            delay = timing.Delay;
-        }
-        else if (_repeatCount < 15)
-        {
-            delay = timing.AfterFive;
-        }
-        else
-        {
-            delay = timing.AfterFifteen;
-        }
-
-        _nextStepAt = _holdElapsed + delay;
-        return rawDir;
+        _nextStepAt = _holdElapsed + NextInterval(_repeatCount, _holdElapsed);
+        return dir;
     }
 
     public void Reset()
@@ -95,49 +87,38 @@ internal sealed class MenuInputRepeater(MenuRepeatTiming timing)
 }
 
 /// <summary>
+/// Handles stepped input repeat for lists and combo boxes.
+/// </summary>
+internal sealed class MenuInputRepeater(MenuRepeatTiming timing) : InputRepeater
+{
+    public MenuInputRepeater() : this(MenuRepeatTiming.Default) { }
+
+    protected override float InitialDelay => timing.FirstDelay;
+
+    protected override float NextInterval(int repeatCount, float holdElapsed)
+        => repeatCount switch
+        {
+            < 5 => timing.Delay,
+            < 15 => timing.AfterFive,
+            _ => timing.AfterFifteen
+        };
+}
+
+/// <summary>
 /// Handles linear input repeat for sliders.
 /// </summary>
-internal sealed class SliderInputRepeater(SliderRepeatTiming timing)
+internal sealed class SliderInputRepeater(SliderRepeatTiming timing) : InputRepeater
 {
-    private int _heldDir;
-    private float _holdElapsed;
-    private float _nextStepAt;
+    public SliderInputRepeater() : this(SliderRepeatTiming.Default) { }
 
-    public int Poll(int rawDir, float deltaTime)
+    protected override float InitialDelay => timing.InitialInterval;
+
+    protected override float NextInterval(int repeatCount, float holdElapsed)
     {
-        if (rawDir == 0)
-        {
-            Reset();
-            return 0;
-        }
-
-        if (rawDir != _heldDir)
-        {
-            _heldDir = rawDir;
-            _holdElapsed = 0f;
-            _nextStepAt = timing.InitialInterval;
-            return rawDir;
-        }
-
-        _holdElapsed += deltaTime;
-        if (_holdElapsed < _nextStepAt)
-        {
-            return 0;
-        }
-
         float t = timing.TimeToMaxSpeed > 0f
-            ? Mathf.Clamp01(_holdElapsed / timing.TimeToMaxSpeed)
+            ? Math.Clamp(holdElapsed / timing.TimeToMaxSpeed, 0f, 1f)
             : 1f;
 
-        float interval = Mathf.Lerp(timing.InitialInterval, timing.MinInterval, t);
-        _nextStepAt = _holdElapsed + interval;
-        return rawDir;
-    }
-
-    public void Reset()
-    {
-        _heldDir = 0;
-        _holdElapsed = 0f;
-        _nextStepAt = 0f;
+        return timing.InitialInterval + (timing.MinInterval - timing.InitialInterval) * t;
     }
 }

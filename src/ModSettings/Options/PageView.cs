@@ -1,49 +1,93 @@
 using UnityEngine;
 
 using ModSettings.Specs;
+using ModSettings.Ui;
+using ModSettings.Ui.Elements;
+using ModSettings.Ui.Styles;
 
 namespace ModSettings.Options;
 
-internal abstract class PageView(PageNode spec, GameObject? tabObject) : IDisposable
+internal abstract class PageView : IDisposable
 {
-    private bool _disposed;
+    private readonly Background _background;
+    private readonly Breadcrumbs? _breadcrumbs;
 
-    public PageNode Spec { get; } = spec;
-    public GameObject? TabObject { get; } = tabObject;
+    public PageSpec Spec { get; }
+    public GameObject TabObject { get; }
+    public bool IsDisposed { get; private set; }
 
-    public virtual void OnShow() { }
+    protected Il2Cpp.Panel_OptionsMenu Options { get; }
+
+    protected PageView(
+        PageSpec spec,
+        GameObject tabObject,
+        Il2Cpp.Panel_OptionsMenu options,
+        BackgroundStyle backgroundStyle,
+        Theme theme,
+        IReadOnlyList<string> breadcrumbPath
+    )
+    {
+        Spec = spec;
+        TabObject = tabObject;
+        Options = options;
+
+        _background = new Background(
+            TabObject,
+            options.gameObject,
+            backgroundStyle,
+            theme.UILayer
+        );
+
+        _breadcrumbs = Breadcrumbs.TryCreate(
+            TabObject,
+            GetOptionsHeaderLabel(options),
+            theme.Breadcrumbs,
+            breadcrumbPath,
+            theme.UILayer
+        );
+    }
+
+    public virtual void OnShow()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _background.Refresh();
+        _breadcrumbs?.Refresh();
+    }
+
     public virtual void OnHide() { }
     public virtual void OnUpdate() { }
     public virtual bool OnConfirm() => false;
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (_disposed)
+        if (IsDisposed)
         {
             return;
         }
 
-        if (disposing)
-        {
-            if (TabObject != null)
-            {
-                TabObject.SetActive(false);
-                Il2Cpp.NGUITools.Destroy(TabObject);
-            }
-        }
+        IsDisposed = true;
 
-        _disposed = true;
+        try
+        {
+            OnDispose();
+        }
+        finally
+        {
+            _breadcrumbs?.Dispose();
+            _background.Dispose();
+            DestroyTabObject(TabObject, Options);
+        }
     }
+
+    protected virtual void OnDispose() { }
 
     protected static Il2Cpp.UILabel? GetOptionsHeaderLabel(Il2Cpp.Panel_OptionsMenu options)
     {
-        if (options.m_MainMenuItem_OptionsHeader == null)
+        if (options == null || options.m_MainMenuItem_OptionsHeader == null)
         {
             return null;
         }
@@ -51,9 +95,15 @@ internal abstract class PageView(PageNode spec, GameObject? tabObject) : IDispos
         return options.m_MainMenuItem_OptionsHeader.GetComponent<Il2Cpp.UILabel>();
     }
 
-    protected static GameObject? CreateTabObject(string id, Il2Cpp.Panel_OptionsMenu options, int layer)
+    protected static GameObject? CreateTabObject(
+        string id,
+        Il2Cpp.Panel_OptionsMenu options,
+        int layer
+    )
     {
-        if (options.m_MainTab == null || options.m_MainTab.transform.parent == null)
+        if (options == null
+            || options.m_MainTab == null
+            || options.m_MainTab.transform.parent == null)
         {
             return null;
         }
@@ -65,7 +115,23 @@ internal abstract class PageView(PageNode spec, GameObject? tabObject) : IDispos
         tab.SetActive(false);
 
         options.m_Tabs?.Add(tab);
-
         return tab;
+    }
+
+    protected static void DestroyTabObject(
+        GameObject tab,
+        Il2Cpp.Panel_OptionsMenu options
+    )
+    {
+        if (options != null && tab != null)
+        {
+            options.m_Tabs?.Remove(tab);
+        }
+
+        if (tab != null)
+        {
+            tab.SetActive(false);
+            Il2Cpp.NGUITools.Destroy(tab);
+        }
     }
 }

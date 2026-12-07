@@ -3,45 +3,151 @@ using UnityEngine;
 
 using ModSettings.Ui.Styles;
 
-#pragma warning disable IDE0031
-
 namespace ModSettings.Ui.Elements;
 
 internal sealed class BasicMenu : Element
 {
-    private static readonly MelonLogger.Instance Logger = new(nameof(BasicMenu));
+    // TODO: Consider routing through a single shared mod logger.
+    private static readonly MelonLogger.Instance Logger = new($"ModSettings.{nameof(BasicMenu)}");
 
-    private readonly Il2Cpp.BasicMenu? _menu;
+    private readonly Il2Cpp.BasicMenu _menu;
     private readonly BasicMenuStyle _style;
 
-    public BasicMenu(
+    private BasicMenu(
+        GameObject root,
+        Il2Cpp.BasicMenu menu,
+        BasicMenuStyle style
+    ) : base(root)
+    {
+        _menu = menu;
+        _style = style;
+
+        ConfigureMenu();
+    }
+
+    public static BasicMenu? TryCreate(
         GameObject parent,
         MonoBehaviour owner,
         BasicMenuStyle style,
-        int layer
-    ) : base(parent, "MenuRoot", layer)
+        int? layer = null
+    )
     {
-        _style = style;
+        ArgumentNullException.ThrowIfNull(style);
+
+        if (owner == null)
+        {
+            throw new ArgumentNullException(nameof(owner));
+        }
 
         if (style.Prefab == null)
         {
             Logger.Warning("BasicMenuStyle.Prefab is null.");
-            return;
+            return null;
         }
 
-        if (owner == null)
-        {
-            Logger.Warning("Owner MonoBehaviour is null. Menu may not function correctly.");
-        }
+        GameObject root = CreateChild(parent, "MenuRoot", layer);
+        Il2Cpp.BasicMenu? menu = Il2Cpp.BasicMenu.InstantiateMenu(
+            style.Prefab,
+            root,
+            parent,
+            owner
+        );
 
-        _menu = Il2Cpp.BasicMenu.InstantiateMenu(style.Prefab, Root, parent, owner);
-        if (_menu == null)
+        if (menu == null)
         {
             Logger.Warning("BasicMenu.InstantiateMenu returned null.");
+            Il2Cpp.NGUITools.Destroy(root);
+            return null;
+        }
+
+        return new BasicMenu(root, menu, style);
+    }
+
+    public void AddItem(
+        string id,
+        string title,
+        string? description,
+        string? secondaryText,
+        Action onClick
+    )
+    {
+        if (IsDisposed || _menu == null)
+        {
             return;
         }
 
-        SetLayerRecursive(_menu.gameObject, layer);
+        int index = _menu.GetItemCount();
+
+        _menu.AddItem(
+            id,
+            index,
+            index,
+            title,
+            description ?? string.Empty,
+            secondaryText ?? string.Empty,
+            onClick,
+            _style.Colors.Normal,
+            _style.Colors.Selected
+        );
+    }
+
+    public void Refresh()
+    {
+        if (IsDisposed || _menu == null)
+        {
+            return;
+        }
+
+        _menu.Refresh();
+        _menu.RefreshScrollbarSettings();
+    }
+
+    public void Show()
+    {
+        if (IsDisposed || _menu == null)
+        {
+            return;
+        }
+
+        _menu.Enable(true);
+        _menu.SetFocused(true);
+
+        Refresh();
+    }
+
+    public void Hide()
+    {
+        if (IsDisposed || _menu == null)
+        {
+            return;
+        }
+
+        // Do not call _menu.Enable(false): BasicMenu tears down its item views on disable,
+        // while tab visibility is already managed by Panel_OptionsMenu.SetTabActive().
+        _menu.SetFocused(false);
+    }
+
+    public void Update()
+    {
+        if (IsDisposed || _menu == null)
+        {
+            return;
+        }
+
+        _menu.ManualUpdate();
+    }
+
+    protected override void OnDispose()
+    {
+        if (_menu != null)
+        {
+            _menu.Reset();
+        }
+    }
+
+    private void ConfigureMenu()
+    {
+        SetLayerRecursive(_menu.gameObject, Layer);
 
         if (_menu.m_TitleGroup != null)
         {
@@ -49,10 +155,6 @@ internal sealed class BasicMenu : Element
         }
 
         _menu.EnableCommonBackground(false);
-        if (_menu.m_CommonBackgroundObject != null)
-        {
-            _menu.m_CommonBackgroundObject.SetActive(false);
-        }
 
         if (_menu.m_MainMenuBackgroundObject != null)
         {
@@ -65,88 +167,11 @@ internal sealed class BasicMenu : Element
         }
 
         _menu.EnableBackButton(false);
+        _menu.EnableBackHomeButton(false);
         _menu.EnableConfirm(false, null);
         _menu.SetBackAction(null);
 
         _menu.m_CanScroll = true;
         _menu.Reset();
-    }
-
-    public void AddItem(
-        string id,
-        string title,
-        string? description,
-        string? secondaryText,
-        Action onClick
-    )
-    {
-        if (_menu == null)
-        {
-            return;
-        }
-
-        int index = _menu.GetItemCount();
-
-        string localizedTitle = Il2Cpp.Localization.Get(title) ?? string.Empty;
-        string localizedDesc = description != null
-            ? (Il2Cpp.Localization.Get(description) ?? string.Empty)
-            : string.Empty;
-
-        _menu.AddItem(
-            id,
-            index,
-            index,
-            localizedTitle,
-            localizedDesc,
-            secondaryText ?? string.Empty,
-            onClick,
-            _style.Colors.Normal,
-            _style.Colors.Selected
-        );
-    }
-
-    public void Refresh()
-    {
-        if (_menu != null)
-        {
-            _menu.Refresh();
-            _menu.RefreshScrollbarSettings();
-        }
-    }
-
-    public void Show()
-    {
-        if (_menu != null)
-        {
-            _menu.Enable(true);
-            _menu.SetFocused(true);
-            _menu.Refresh();
-        }
-    }
-
-    public void Hide()
-    {
-        if (_menu != null)
-        {
-            _menu.SetFocused(false);
-        }
-    }
-
-    public void Update()
-    {
-        if (_menu != null)
-        {
-            _menu.ManualUpdate();
-        }
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing && _menu != null)
-        {
-            _menu.Reset();
-        }
-
-        base.Dispose(disposing);
     }
 }

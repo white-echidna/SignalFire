@@ -6,132 +6,115 @@ namespace ModSettings.Ui.Elements;
 
 internal sealed class OptionList : Element
 {
-    private const float ClipWidth = 4000f;
+    private const int ScrollPanelDepthOffset = 5;
 
-    private readonly record struct RowEntry(OptionRow Row, float OffsetY);
+    private readonly record struct RowEntry(
+        OptionRow Row,
+        float OffsetY,
+        string? Description
+    );
 
     private readonly OptionListStyle _style;
-    private readonly GameObject _contentRoot;
-    private readonly Il2Cpp.UILabel? _descriptionLabel;
-    private readonly Scrollbar? _scrollbar;
+    private readonly ScrollView _scrollView;
+    private readonly DescriptionPanel? _description;
     private readonly MenuInputRepeater _verticalRepeater;
-    private readonly MenuRepeatTiming _menuTiming;
     private readonly List<RowEntry> _rows = [];
 
     private float _cursorY;
-    private float _maxScrollOffset;
-    private float _scrollOffset;
     private int _selectedIndex = -1;
     private Vector3 _lastMousePosition;
-
-    public GameObject ContentRoot => _contentRoot;
 
     public OptionList(
         GameObject parent,
         int parentPanelDepth,
         OptionListStyle style,
         MenuRepeatTiming repeatTiming,
-        int layer
+        int? layer = null
     ) : base(parent, "OptionList", layer)
     {
+        ArgumentNullException.ThrowIfNull(style);
+
         _style = style;
-        _menuTiming = repeatTiming;
         _verticalRepeater = new MenuInputRepeater(repeatTiming);
 
-        Il2Cpp.UIAnchor anchor = Root.AddComponent<Il2Cpp.UIAnchor>();
-        anchor.uiCamera = Il2Cpp.NGUITools.FindCameraForLayer(layer);
-        style.Anchor.ApplyTo(anchor);
+        ConfigureAnchor(style);
 
-        float highlightTop = style.Row.Highlight != null
-            ? style.Row.HighlightOffset.y + style.Row.Highlight.Height * 0.5f
-            : style.RowSpacing * 0.5f;
+        _scrollView = CreateScrollView(parentPanelDepth, style);
+        _scrollView.OnScrolled += HandleScrolled;
 
-        float clipTopPadding = Mathf.Max(style.RowSpacing * 0.5f, highlightTop)
-                             + style.ClipSoftnessY
-                             + 2f;
-
-        float clipHeight = style.ViewportHeight + clipTopPadding;
-        float clipCenterY = (clipTopPadding - style.ViewportHeight) * 0.5f;
-
-        GameObject clipObject = CreateChild(Root, "ScrollPanel", layer);
-        Il2Cpp.UIPanel scrollPanel = clipObject.AddComponent<Il2Cpp.UIPanel>();
-        scrollPanel.depth = parentPanelDepth + 5;
-        scrollPanel.clipping = Il2Cpp.UIDrawCall.Clipping.SoftClip;
-        scrollPanel.clipSoftness = new Vector2(0f, style.ClipSoftnessY);
-        scrollPanel.baseClipRegion = new Vector4(
-            x: 0f,
-            y: clipCenterY,
-            z: ClipWidth,
-            w: clipHeight
+        _description = DescriptionPanel.TryCreate(
+            Root,
+            style.Description.Label,
+            style.Description.OffsetX,
+            style.FirstRowOffset.y,
+            style.ViewportHeight,
+            Layer
         );
-
-        _contentRoot = CreateChild(clipObject, "Content", layer);
-        _contentRoot.transform.localPosition = style.FirstRowOffset;
-
-        if (style.Description.Label != null)
-        {
-            GameObject descObj = CreateChild(Root, "Description", layer);
-            descObj.transform.localPosition = new Vector3(
-                style.Description.OffsetX,
-                style.FirstRowOffset.y,
-                0f
-            );
-
-            _descriptionLabel = descObj.AddComponent<Il2Cpp.UILabel>();
-            style.Description.Label.ApplyTo(_descriptionLabel);
-            _descriptionLabel.transform.localPosition = Vector3.zero;
-            _descriptionLabel.overflowMethod = Il2Cpp.UILabel.Overflow.ResizeHeight;
-            _descriptionLabel.text = string.Empty;
-        }
-
-        if (style.Scrollbar.Prefab != null)
-        {
-            _scrollbar = new Scrollbar(Root, style.Scrollbar, Mathf.RoundToInt(style.ViewportHeight), layer);
-            _scrollbar.Root.transform.localPosition = new Vector3(
-                style.Description.OffsetX - style.Scrollbar.MarginLeftFromDescription,
-                style.FirstRowOffset.y - style.ViewportHeight * 0.5f,
-                0f
-            );
-            _scrollbar.OnValueChanged += HandleScrollbarChanged;
-            _scrollbar.OnStepRequested += HandleScrollbarStep;
-        }
     }
 
     public void AddSectionHeader(string title)
     {
+        if (IsDisposed || _style.SectionHeader is null)
+        {
+            return;
+        }
+
         if (_cursorY > 0f)
         {
             _cursorY += _style.RowSpacing * 0.6f;
         }
 
-        GameObject headerObj = CreateChild(_contentRoot, $"Section_{title}", Layer);
+        GameObject headerObj = CreateChild(_scrollView.ContentRoot, $"Section_{title}");
         headerObj.transform.localPosition = new Vector3(0f, -_cursorY, 0f);
 
         Il2Cpp.UILabel label = headerObj.AddComponent<Il2Cpp.UILabel>();
-        _style.SectionHeader?.ApplyTo(label);
-        label.transform.localPosition = Vector3.zero;
-
-        string localizedText = Il2Cpp.Localization.Get(title);
-        label.text = (localizedText ?? string.Empty).ToUpperInvariant();
+        _style.SectionHeader.ApplyTo(label);
+        label.text = (title ?? string.Empty).ToUpperInvariant();
 
         _cursorY += _style.RowSpacing;
     }
 
-    public void AddRow(OptionRow row)
+    public OptionRow<TControl>? AddRow<TControl>(
+        string name,
+        string title,
+        string? description,
+        Func<GameObject, TControl?> controlFactory
+    ) where TControl : Control
     {
+        if (IsDisposed)
+        {
+            return null;
+        }
+
+        OptionRow<TControl>? row = OptionRow.TryCreate(
+            _scrollView.ContentRoot,
+            name,
+            title,
+            _style.Row,
+            controlFactory,
+            Layer
+        );
+
+        if (row is null)
+        {
+            return null;
+        }
+
         row.Root.transform.localPosition = new Vector3(0f, -_cursorY, 0f);
-        _rows.Add(new RowEntry(row, _cursorY));
+        _rows.Add(new RowEntry(row, _cursorY, description));
         _cursorY += _style.RowSpacing;
+
+        return row;
     }
 
     public void FinalizeLayout()
     {
-        float totalHeight = _cursorY;
-        _maxScrollOffset = Mathf.Max(0f, totalHeight - _style.ViewportHeight);
+        if (IsDisposed)
+        {
+            return;
+        }
 
-        _scrollbar?.SetRange(_style.ViewportHeight, totalHeight);
-        SetScrollOffset(0f, playSound: false);
-
+        _scrollView.SetContentHeight(_cursorY);
         _lastMousePosition = Input.mousePosition;
 
         if (_rows.Count > 0)
@@ -140,16 +123,49 @@ internal sealed class OptionList : Element
         }
     }
 
-    public void Update(MonoBehaviour inputContext)
+    public void ResetInput()
     {
-        if (_rows.Count == 0)
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _verticalRepeater.Reset();
+
+        if (_selectedIndex >= 0 && _selectedIndex < _rows.Count)
+        {
+            _rows[_selectedIndex].Row.ResetInput();
+        }
+
+        _lastMousePosition = Input.mousePosition;
+    }
+
+    public void Update(NavigationInput input)
+    {
+        if (IsDisposed || _rows.Count == 0)
         {
             return;
         }
 
         UpdateMouseHover();
-        UpdateKeyboardAndGamepad(inputContext);
-        UpdateMouseWheel(inputContext);
+        UpdateNavigation(input);
+        UpdateScrollWheel(input.ScrollDirection);
+    }
+
+    protected override void OnDispose()
+    {
+        _scrollView.OnScrolled -= HandleScrolled;
+        _verticalRepeater.Reset();
+
+        // Dispose rows before ScrollView so native delegates are cleared while objects are alive.
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            _rows[i].Row.Dispose();
+        }
+
+        _rows.Clear();
+        _description?.Dispose();
+        _scrollView.Dispose();
     }
 
     private void UpdateMouseHover()
@@ -179,19 +195,15 @@ internal sealed class OptionList : Element
         }
     }
 
-    private void UpdateKeyboardAndGamepad(MonoBehaviour inputContext)
+    private void UpdateNavigation(NavigationInput input)
     {
-        float dt = Time.unscaledDeltaTime;
-        Vector2 nav = Il2Cpp.InputManager.GetMenuNavigationPrimary(inputContext)
-                    + Il2Cpp.InputManager.GetMenuNavigationSecondary(inputContext);
-
-        float deadzone = _menuTiming.Deadzone;
-
-        int vertDir = nav.y > deadzone ? -1 : (nav.y < -deadzone ? +1 : 0);
-        int vertStep = _verticalRepeater.Poll(vertDir, dt);
+        int vertStep = _verticalRepeater.Poll(input.Vertical, input.DeltaTime);
         if (vertStep != 0)
         {
-            int nextIndex = Il2Cpp.Utils.Modulo(_selectedIndex + vertStep, _rows.Count);
+            int count = _rows.Count;
+            int baseIndex = _selectedIndex < 0 ? 0 : _selectedIndex;
+            int nextIndex = ((baseIndex + vertStep) % count + count) % count;
+
             if (nextIndex != _selectedIndex)
             {
                 SelectRow(nextIndex);
@@ -202,27 +214,15 @@ internal sealed class OptionList : Element
 
         if (_selectedIndex >= 0 && _selectedIndex < _rows.Count)
         {
-            int horizDir = nav.x < -deadzone ? -1 : (nav.x > deadzone ? +1 : 0);
-            _rows[_selectedIndex].Row.HandleHorizontalInput(horizDir, dt);
+            _rows[_selectedIndex].Row.HandleInput(input.Horizontal, input.DeltaTime);
         }
     }
 
-    private void UpdateMouseWheel(MonoBehaviour inputContext)
+    private void UpdateScrollWheel(int scrollDirection)
     {
-        if (_maxScrollOffset <= 0f)
+        if (scrollDirection != 0)
         {
-            return;
-        }
-
-        float wheelStep = _style.RowSpacing * 2f;
-        float wheel = Il2Cpp.InputManager.GetAxisScrollWheel(inputContext);
-        if (wheel < 0f)
-        {
-            SetScrollOffset(_scrollOffset + wheelStep, playSound: true);
-        }
-        else if (wheel > 0f)
-        {
-            SetScrollOffset(_scrollOffset - wheelStep, playSound: true);
+            _scrollView.ScrollBy(scrollDirection * _style.RowSpacing * 2f, playSound: true);
         }
     }
 
@@ -240,144 +240,81 @@ internal sealed class OptionList : Element
         }
 
         _selectedIndex = index;
-        _rows[_selectedIndex].Row.SetHighlighted(true);
-
-        RefreshSelectedDescription();
-    }
-
-    private void RefreshSelectedDescription()
-    {
-        if (_descriptionLabel == null || _selectedIndex < 0 || _selectedIndex >= _rows.Count)
-        {
-            return;
-        }
-
         RowEntry entry = _rows[_selectedIndex];
-        string text = !string.IsNullOrEmpty(entry.Row.Description)
-            ? Il2Cpp.Localization.Get(entry.Row.Description)
-            : string.Empty;
+        entry.Row.SetHighlighted(true);
 
-        bool hasText = !string.IsNullOrEmpty(text);
-        _descriptionLabel.text = text ?? string.Empty;
-
-        if (_descriptionLabel.gameObject.activeSelf != hasText)
-        {
-            _descriptionLabel.gameObject.SetActive(hasText);
-        }
-
-        if (hasText)
-        {
-            _descriptionLabel.ProcessText();
-
-            float rowVisibleY = _style.FirstRowOffset.y - (entry.OffsetY - _scrollOffset);
-            float maxTopY = _style.FirstRowOffset.y;
-            float minTopY = Mathf.Min(maxTopY, maxTopY - _style.ViewportHeight + _descriptionLabel.height);
-            float clampedY = Mathf.Clamp(rowVisibleY, minTopY, maxTopY);
-
-            _descriptionLabel.transform.localPosition = new Vector3(
-                _style.Description.OffsetX,
-                clampedY,
-                0f
-            );
-        }
+        _description?.SetContent(entry.Description, GetSelectedAnchorY());
     }
 
     private void EnsureSelectedVisible()
     {
-        if (_maxScrollOffset <= 0f || _selectedIndex < 0)
+        if (_selectedIndex < 0 || _selectedIndex >= _rows.Count)
         {
             return;
         }
 
         if (_selectedIndex == 0)
         {
-            SetScrollOffset(0f, playSound: false);
+            _scrollView.ScrollTo(0f, playSound: false);
             return;
         }
 
-        float rowY = _rows[_selectedIndex].OffsetY;
-        float topVisible = _scrollOffset + _style.RowSpacing;
-        float bottomVisible = _scrollOffset + _style.ViewportHeight - _style.RowSpacing * 2f;
-
-        if (rowY < topVisible)
-        {
-            SetScrollOffset(rowY - _style.RowSpacing, playSound: false);
-        }
-        else if (rowY > bottomVisible)
-        {
-            SetScrollOffset(rowY - _style.ViewportHeight + _style.RowSpacing * 2f, playSound: false);
-        }
-    }
-
-    private void HandleScrollbarChanged(float normalizedValue)
-    {
-        _scrollOffset = normalizedValue * _maxScrollOffset;
-        ApplyContentScrollPosition();
-        RefreshSelectedDescription();
-    }
-
-    private void HandleScrollbarStep(int direction)
-    {
-        if (_maxScrollOffset <= 0f)
-        {
-            return;
-        }
-
-        SetScrollOffset(_scrollOffset + direction * _style.RowSpacing, playSound: true);
-    }
-
-    private void SetScrollOffset(float offset, bool playSound)
-    {
-        float clamped = Mathf.Clamp(offset, 0f, _maxScrollOffset);
-        float expectedY = _style.FirstRowOffset.y + clamped;
-
-        if (Mathf.Approximately(clamped, _scrollOffset)
-            && Mathf.Approximately(_contentRoot.transform.localPosition.y, expectedY))
-        {
-            return;
-        }
-
-        _scrollOffset = clamped;
-        ApplyContentScrollPosition();
-
-        _scrollbar?.SetValue(_maxScrollOffset > 0f ? _scrollOffset / _maxScrollOffset : 0f);
-        RefreshSelectedDescription();
-
-        if (playSound)
-        {
-            Il2Cpp.GameAudioManager.PlayGUIScroll();
-        }
-    }
-
-    private void ApplyContentScrollPosition()
-    {
-        _contentRoot.transform.localPosition = new Vector3(
-            _style.FirstRowOffset.x,
-            _style.FirstRowOffset.y + _scrollOffset,
-            _style.FirstRowOffset.z
+        _scrollView.EnsureVisible(
+            _rows[_selectedIndex].OffsetY,
+            topMargin: _style.RowSpacing,
+            bottomMargin: _style.RowSpacing * 2f
         );
     }
 
-    protected override void Dispose(bool disposing)
+    private void HandleScrolled(float _)
     {
-        if (disposing)
+        if (_selectedIndex >= 0 && _selectedIndex < _rows.Count)
         {
-            if (_scrollbar != null)
-            {
-                _scrollbar.OnValueChanged -= HandleScrollbarChanged;
-                _scrollbar.OnStepRequested -= HandleScrollbarStep;
-                _scrollbar.Dispose();
-            }
-
-            _verticalRepeater.Reset();
-
-            for (int i = 0; i < _rows.Count; i++)
-            {
-                _rows[i].Row.Dispose();
-            }
-            _rows.Clear();
+            _description?.UpdatePosition(GetSelectedAnchorY());
         }
+    }
 
-        base.Dispose(disposing);
+    private float GetSelectedAnchorY()
+        => _style.FirstRowOffset.y - (_rows[_selectedIndex].OffsetY - _scrollView.ScrollOffset);
+
+    private void ConfigureAnchor(OptionListStyle style)
+    {
+        Il2Cpp.UIAnchor anchor = Root.AddComponent<Il2Cpp.UIAnchor>();
+        anchor.uiCamera = Il2Cpp.NGUITools.FindCameraForLayer(Layer);
+        style.Anchor.ApplyTo(anchor);
+    }
+
+    private ScrollView CreateScrollView(int parentPanelDepth, OptionListStyle style)
+    {
+        float highlightTop = style.Row.Highlight is not null
+            ? style.Row.HighlightOffset.y + style.Row.Highlight.Widget.Height * 0.5f
+            : style.RowSpacing * 0.5f;
+
+        float clipTopPadding = Mathf.Max(style.RowSpacing * 0.5f, highlightTop)
+                             + style.ClipSoftnessY
+                             + 2f;
+
+        Vector3 scrollbarPosition = new(
+            style.Description.OffsetX - style.Scrollbar.MarginLeftFromDescription,
+            style.FirstRowOffset.y - style.ViewportHeight * 0.5f,
+            0f
+        );
+
+        ScrollViewLayout layout = new(
+            ViewportHeight: style.ViewportHeight,
+            ClipTopPadding: clipTopPadding,
+            ClipSoftnessY: style.ClipSoftnessY,
+            ContentOrigin: style.FirstRowOffset,
+            StepSize: style.RowSpacing,
+            ScrollbarPosition: scrollbarPosition
+        );
+
+        return new ScrollView(
+            Root,
+            parentPanelDepth + ScrollPanelDepthOffset,
+            layout,
+            style.Scrollbar,
+            Layer
+        );
     }
 }

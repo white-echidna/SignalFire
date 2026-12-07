@@ -2,51 +2,85 @@ using UnityEngine;
 
 namespace ModSettings.Ui.Elements;
 
-internal abstract class Element(
-    GameObject parent,
-    string name,
-    int layer
-) : IDisposable
+internal abstract class Element : IDisposable
 {
-    private bool _disposed;
+    public GameObject Root { get; }
+    public bool IsDisposed { get; private set; }
+    protected int Layer { get; }
 
-    public GameObject Root { get; } = CreateChild(parent, name, layer);
-    protected int Layer { get; } = layer;
+    // --- Constructors ---
 
-    public void SetActive(bool active)
+    protected Element(GameObject root)
     {
-        if (Root != null && Root.activeSelf != active)
+        if (root == null)
         {
-            Root.SetActive(active);
+            throw new ArgumentNullException(nameof(root));
         }
+
+        Root = root;
+        Layer = root.layer;
     }
+
+    protected Element(GameObject parent, string name, int? layer = null)
+        : this(CreateChild(parent, name, layer))
+    {
+    }
+
+    // --- Dispose ---
 
     public void Dispose()
     {
-        Dispose(true);
-        GC.SuppressFinalize(this);
-    }
-
-    protected virtual void Dispose(bool disposing)
-    {
-        if (_disposed)
+        if (IsDisposed)
         {
             return;
         }
 
-        if (disposing && Root != null)
-        {
-            Il2Cpp.NGUITools.Destroy(Root);
-        }
+        IsDisposed = true;
 
-        _disposed = true;
+        try
+        {
+            OnDispose();
+        }
+        finally
+        {
+            if (Root != null)
+            {
+                Il2Cpp.NGUITools.Destroy(Root);
+            }
+        }
     }
 
-    protected static GameObject CreateChild(GameObject parent, string name, int layer)
+    protected virtual void OnDispose() { }
+
+    // --- Modifiers ---
+
+    public void SetActive(bool active)
     {
+        if (IsDisposed || Root == null || Root.activeSelf == active)
+        {
+            return;
+        }
+
+        Root.SetActive(active);
+    }
+
+    protected GameObject CreateChild(string name)
+        => CreateChild(Root, name, Layer);
+
+    protected GameObject CreateChild(GameObject parent, string name)
+        => CreateChild(parent, name, Layer);
+
+    protected static GameObject CreateChild(GameObject parent, string name, int? layer = null)
+    {
+        if (parent == null)
+        {
+            throw new ArgumentNullException(nameof(parent));
+        }
+
         GameObject child = Il2Cpp.NGUITools.AddChild(parent);
         child.name = name;
-        child.layer = layer;
+        child.layer = layer ?? parent.layer;
+
         return child;
     }
 
@@ -56,16 +90,5 @@ internal abstract class Element(
         {
             Il2Cpp.NGUITools.SetLayer(root, layer);
         }
-    }
-
-    protected static void AnchorFill(
-        Il2Cpp.UIWidget widget,
-        GameObject target,
-        Vector2Int bleed = default
-    )
-    {
-        widget.SetAnchor(target, -bleed.x, -bleed.y, bleed.x, bleed.y);
-        widget.updateAnchors = Il2Cpp.UIRect.AnchorUpdate.OnEnable;
-        widget.ResetAndUpdateAnchors();
     }
 }
