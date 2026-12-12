@@ -13,12 +13,8 @@ internal sealed class NavigationManager
 
     public NavigationManager(Il2Cpp.Panel_OptionsMenu options, Theme theme)
     {
-        if (options == null)
-        {
-            throw new ArgumentNullException(nameof(options));
-        }
-
         ArgumentNullException.ThrowIfNull(theme);
+        Utility.UnityGuard.ThrowIfNull(options);
 
         _options = options;
         _theme = theme;

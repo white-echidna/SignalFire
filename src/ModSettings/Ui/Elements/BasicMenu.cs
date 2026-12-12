@@ -33,11 +33,7 @@ internal sealed class BasicMenu : Element
     )
     {
         ArgumentNullException.ThrowIfNull(style);
-
-        if (owner == null)
-        {
-            throw new ArgumentNullException(nameof(owner));
-        }
+        Utility.UnityGuard.ThrowIfNull(owner);
 
         if (style.Prefab == null)
         {

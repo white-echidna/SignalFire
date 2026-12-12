@@ -1,0 +1,32 @@
+<Project>
+
+  <PropertyGroup>
+    <_AlmanacTaskAssembly>$(RepositoryRoot)artifacts/bin/Almanac.Assemblies/$(Configuration)/Almanac.Assemblies.dll</_AlmanacTaskAssembly>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Almanac.Assemblies.csproj"
+        ReferenceOutputAssembly="false"
+        Private="false"
+        PrivateAssets="all" />
+  </ItemGroup>
+
+  <UsingTask TaskName="Almanac.Assemblies.ResolveAssembliesTask"
+      AssemblyFile="$(_AlmanacTaskAssembly)"
+      TaskFactory="TaskHostFactory" />
+
+  <Target Name="AlmanacResolveAssemblies"
+      BeforeTargets="ResolveAssemblyReferences"
+      Condition="Exists('$(_AlmanacTaskAssembly)')">
+
+      <ResolveAssembliesTask RepositoryRoot="$(RepositoryRoot)">
+        <Output TaskParameter="ReferenceAssemblies" ItemName="_AlmanacReferences" />
+      </ResolveAssembliesTask>
+
+      <ItemGroup>
+        <Reference Include="@(_AlmanacReferences)" Private="false" />
+      </ItemGroup>
+
+  </Target>
+
+</Project>

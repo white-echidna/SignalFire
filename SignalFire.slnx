@@ -1,6 +1,17 @@
 <Solution>
-  <Project Path="src/ModSettings/ModSettings.csproj" />
-  <Project Path="src/SignalFire.Protocol/SignalFire.Protocol.csproj" />
-  <Project Path="src/SignalFire.Server/SignalFire.Server.csproj" />
-  <Project Path="src/SignalFire.Client/SignalFire.Client.csproj" />
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Build.props" />
+    <File Path="src/Utility/Utility.props" />
+  </Folder>
+
+  <Folder Name="/src/">
+    <Project Path="src/Almanac.Assemblies/Almanac.Assemblies.csproj" />
+    <Project Path="src/Almanac.Ui/Almanac.Ui.csproj" />
+
+    <Project Path="src/ModOptions/ModOptions.csproj" />
+
+    <!-- <Project Path="src/SignalFire.Protocol/SignalFire.Protocol.csproj" /> -->
+    <!-- <Project Path="src/SignalFire.Client/SignalFire.Client.csproj" /> -->
+    <!-- <Project Path="src/SignalFire.Server/SignalFire.Server.csproj" /> -->
+  </Folder>
 </Solution>

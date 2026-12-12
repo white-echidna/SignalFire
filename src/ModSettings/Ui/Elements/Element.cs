@@ -12,10 +12,7 @@ internal abstract class Element : IDisposable
 
     protected Element(GameObject root)
     {
-        if (root == null)
-        {
-            throw new ArgumentNullException(nameof(root));
-        }
+        Utility.UnityGuard.ThrowIfNull(root);
 
         Root = root;
         Layer = root.layer;
@@ -72,10 +69,7 @@ internal abstract class Element : IDisposable
 
     protected static GameObject CreateChild(GameObject parent, string name, int? layer = null)
     {
-        if (parent == null)
-        {
-            throw new ArgumentNullException(nameof(parent));
-        }
+        Utility.UnityGuard.ThrowIfNull(parent);
 
         GameObject child = Il2Cpp.NGUITools.AddChild(parent);
         child.name = name;

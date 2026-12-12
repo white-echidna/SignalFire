@@ -1,13 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <PackageReference Include="LiteNetLib" Version="2.1.5" />
-    <PackageReference Include="REDcat.Modding.TLD.Il2CppAssemblies"
-        Version="2.60.0" ExcludeAssets="runtime" PrivateAssets="all" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SignalFire.Protocol\SignalFire.Protocol.csproj" />
     <ProjectReference Include="..\SignalFire.Server\SignalFire.Server.csproj" />
-    <ProjectReference Include="..\ModSettings\ModSettings.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="LiteNetLib" Version="2.1.5" />
+  </ItemGroup>
+
 </Project>

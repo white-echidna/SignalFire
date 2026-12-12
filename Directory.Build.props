@@ -1,18 +1,98 @@
 <Project>
-  <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <DebugType>embedded</DebugType>
-    <PlatformTarget>AnyCPU</PlatformTarget>
 
-    <BaseOutputPath>$(MSBuildThisFileDirectory)artifacts/$(MSBuildProjectName)/</BaseOutputPath>
+  <!-- ===================================================================== -->
+  <!-- TARGET FRAMEWORK                                                      -->
+  <!-- ===================================================================== -->
+  <PropertyGroup>
+    <!-- MelonLoader 0.6.x+ for IL2CPP games runs on the .NET 6.0 runtime. -->
+    <TargetFramework>net6.0</TargetFramework>
+
+    <!-- Enable the newest C# language features. -->
+    <LangVersion>preview</LangVersion>
+
+    <!-- The Long Dark (IL2CPP) is strictly a 64-bit process. -->
+    <PlatformTarget>x64</PlatformTarget>
+
+    <!-- Automatically include standard System namespaces across all files. -->
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!-- Enable C# Nullable Reference Types static flow analysis. -->
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <!-- ===================================================================== -->
+  <!-- PROJECT DEFINITIONS                                                   -->
+  <!-- ===================================================================== -->
+  <PropertyGroup>
+    <!-- Path to project root directory. -->
+    <RepositoryRoot>$(MSBuildThisFileDirectory)</RepositoryRoot>
+  </PropertyGroup>
+
+  <!-- ===================================================================== -->
+  <!-- BUILD OUTPUT LAYOUT                                                   -->
+  <!-- ===================================================================== -->
+  <PropertyGroup>
+    <!-- Redirect compiled binaries to a centralized top-level artifacts directory. -->
+    <BaseOutputPath>$(RepositoryRoot)artifacts/bin/$(MSBuildProjectName)/</BaseOutputPath>
+
+    <!-- Redirect intermediate build files to the artifacts directory to keep source trees clean. -->
+    <BaseIntermediateOutputPath>$(RepositoryRoot)artifacts/obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+
+    <!-- Do not append target framework or runtime identifier subfolders to the output path. -->
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
-    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
-    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
-    <NoWarn>$(NoWarn);NU1603;NU1701</NoWarn>
+    <!-- Embed portable PDB debug symbols directly inside the compiled .dll. -->
+    <DebugType>embedded</DebugType>
+
+    <!-- Do not copy NuGet dependencies to the output folder. -->
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+
+    <!-- Do not emit the *.deps.json file, as MelonLoader does not use it. -->
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+
+    <!-- Emit the XML documentation file alongside the .dll to provide IntelliSense. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- Produce deterministic assemblies whose binary output is identical across builds from the same inputs. -->
+    <Deterministic>true</Deterministic>
   </PropertyGroup>
+
+  <!-- ===================================================================== -->
+  <!-- COMPILER DIAGNOSTICS                                                  -->
+  <!-- ===================================================================== -->
+  <PropertyGroup>
+    <!-- Enable strict Roslyn compiler mode for extra safety checks. -->
+    <Features>strict</Features>
+
+    <!-- Enable built-in .NET SDK Roslyn analyzers using the latest recommended ruleset. -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+
+    <!-- Enforce code style rules during command-line builds. -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+
+    <!-- Suppress end-of-life warnings for net6.0. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+
+    <!-- Suppressed warnings:
+        NU1603: Package dependency resolved to the nearest available version.
+        NU1701: Package restored using .NET Framework compatibility mode.
+        CS1591: Missing XML comment for publicly visible type or member. -->
+    <NoWarn>$(NoWarn);NU1603;NU1701;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <!-- ===================================================================== -->
+  <!-- COMPILE-TIME ANALYZERS                                                -->
+  <!-- ===================================================================== -->
+  <ItemGroup>
+    <!-- Microsoft.Unity.Analyzers -->
+    <PackageReference Include="Microsoft.Unity.Analyzers" Version="1.28.0"
+        PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+    <!-- PolySharp -->
+    <PackageReference Include="PolySharp" Version="1.17.1"
+        PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
+  </ItemGroup>
+
 </Project>

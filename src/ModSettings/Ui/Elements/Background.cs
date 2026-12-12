@@ -16,11 +16,7 @@ internal sealed class Background : Element
     ) : base(parent, "Background", layer)
     {
         ArgumentNullException.ThrowIfNull(style);
-
-        if (anchorTarget == null)
-        {
-            throw new ArgumentNullException(nameof(anchorTarget));
-        }
+        Utility.UnityGuard.ThrowIfNull(anchorTarget);
 
         CreateBackground(anchorTarget, style);
     }

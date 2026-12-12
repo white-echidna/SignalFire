@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="$(RepositoryRoot)src/Utility/Utility.props" />
+  <Import Project="$(RepositoryRoot)src/Almanac.Assemblies/Almanac.Assemblies.targets" />
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepositoryRoot)src/Almanac.Ui/Almanac.Ui.csproj" />
+  </ItemGroup>
+
+</Project>
